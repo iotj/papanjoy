@@ -1588,14 +1588,16 @@
     const horizonY = horizonFor(cam, H);
     const ph = (G.bgMode === 'photo' && G.photoImg && (G.photoImg.width || G.photoImg.naturalWidth)) ? G.photoImg : null;
     const ar = ph ? 1 : clamp(G.arBackdrop || 0, 0, 1); // 1 = 실제 카메라/사진 배경
+    const camera = !ph && ar > 0.001; // 실제 카메라 AR 모드 (사진 배경 ph와 구분)
     ensureScene();
     G._labels = [];
-    G._diag = { gate: 0, hand: 0 };
+    G._diag = { gate: 0, hand: 0, cam: camera ? 1 : 0 };
 
     ctx.setTransform(VIEW.dpr, 0, 0, VIEW.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    if (!ph && ar < 0.999) { ctx.clearRect(0, 0, W, H); }
+    // 카메라 모드에서도 매 프레임 반드시 캔버스를 비운다 → 뒤의 #arVideo(카메라 영상)가 그대로 비친다.
+    if (!ph) { ctx.clearRect(0, 0, W, H); }
 
     if (ph) {
       // 내 사진 배경 (cover-fit) + 가독성 톤
@@ -1605,12 +1607,10 @@
       ctx.drawImage(ph, (W - dw) / 2, (H - dh) / 2, dw, dh);
       ctx.fillStyle = css(mix(ti.mid, [10, 18, 24], 0.7), 0.14 + ti.night * 0.34);
       ctx.fillRect(0, 0, W, H);
-    } else if (ar > 0.001) {
-      // 카메라 모드: 스카이를 투명하게 → 비디오가 보임
-      ctx.save(); ctx.globalAlpha = 1 - ar; drawSky(ctx, W, H, ti, G, horizonY); ctx.restore();
-    } else {
+    } else if (!camera) {
       drawSky(ctx, W, H, ti, G, horizonY);
     }
+    // 카메라 모드에서는 하늘(불투명 그라데이션·별·해·산 능선)을 아예 그리지 않는다 → 카메라 영상 위에 3D 요소만 합성.
 
     // 화면 흔들림 + 어지럼 기울기 + 걷기 바빙
     const shake = G.shakeAmt || 0;
@@ -1633,11 +1633,11 @@
 
     // 지면
     if (ar > 0.001) {
-      // 카메라/사진 모드: 지면은 은은한 안개·그림자만
+      // 카메라/사진 모드: 지면은 은은한 안개·그림자만 (불투명 면 없음)
       const g = ctx.createLinearGradient(0, horizonY, 0, H);
-      g.addColorStop(0, css(mix(ti.mid, [30, 60, 40], 0.5), 0.05 * (1 - ar) + 0.08));
-      g.addColorStop(0.5, 'rgba(20,40,26,0.14)');
-      g.addColorStop(1, 'rgba(12,24,16,0.34)');
+      g.addColorStop(0, css(mix(ti.mid, [30, 60, 40], 0.5), 0.04));
+      g.addColorStop(0.5, 'rgba(20,40,26,0.10)');
+      g.addColorStop(1, 'rgba(12,24,16,0.24)');
       ctx.fillStyle = g; ctx.fillRect(0, horizonY, W, H - horizonY);
       drawFootprints(ctx, W, H, ti, G, horizonY);
     } else {
@@ -1645,9 +1645,9 @@
     }
     drawPond(ctx, W, H, ti, G, horizonY);
 
-    // 중경 정글 (배경 패럴랙스) + 안개
-    if (!ph) {
-      ctx.save(); if (ar > 0.001) ctx.globalAlpha = 1 - ar * 0.55;
+    // 중경 정글 (배경 패럴랙스) + 안개 — 카메라 모드에서는 영상이 선명히 비치도록 완전히 걷어낸다
+    if (!ph && ar < 0.999) {
+      ctx.save(); if (ar > 0.001) ctx.globalAlpha = 1 - ar;
       drawMidJungle(ctx, W, H, ti, G, horizonY);
       drawMist(ctx, W, H, ti, G, horizonY, 1, false);
       ctx.restore();
@@ -1694,18 +1694,22 @@
     // 화염/랜턴 빛 (따뜻한 오버레이)
     drawLightOverlay(ctx, G, W, H, ti, horizonY);
 
-    // 낮은 지면 안개 (오브젝트 앞을 스치는 안개)
-    ctx.save(); if (ar > 0.001) ctx.globalAlpha = 0.55; drawMist(ctx, W, H, ti, G, horizonY, 0.85, true); ctx.restore();
+    // 낮은 지면 안개 (오브젝트 앞을 스치는 안개) — 카메라 모드에서는 걷어낸다
+    if (ar < 0.999) {
+      ctx.save(); if (ar > 0.001) ctx.globalAlpha = 0.55 * (1 - ar); drawMist(ctx, W, H, ti, G, horizonY, 0.85, true); ctx.restore();
+    }
 
-    // 정글 근경 프레임 (거대 줄기·덩굴·잎 그늘 + 양치 프론드)
-    ctx.save();
-    if (ph) ctx.globalAlpha = 0.34; else if (ar > 0.001) ctx.globalAlpha = 1 - ar * 0.6;
-    drawJungleFrame(ctx, W, H, ti, G, horizonY);
-    drawForegroundFronds(ctx, W, H, ti, G);
-    ctx.restore();
+    // 정글 근경 프레임 (거대 줄기·덩굴·잎 그늘 + 양치 프론드) — 카메라 모드에서는 걷어낸다
+    if (ph || ar < 0.999) {
+      ctx.save();
+      if (ph) ctx.globalAlpha = 0.34; else if (ar > 0.001) ctx.globalAlpha = 1 - ar;
+      drawJungleFrame(ctx, W, H, ti, G, horizonY);
+      drawForegroundFronds(ctx, W, H, ti, G);
+      ctx.restore();
+    }
 
-    // 밤 어둠 비네트 (랜턴/불빛이 있으면 옅어짐)
-    const darkK = ti.night * (G.lantern ? 0.68 : 0.86);
+    // 밤 어둠 비네트 (랜턴/불빛이 있으면 옅어짐 · 카메라 모드에서는 영상을 가리지 않게 걷어냄)
+    const darkK = ti.night * (G.lantern ? 0.68 : 0.86) * (camera ? 1 - ar * 0.92 : 1);
     if (darkK > 0.03) {
       const ng = ctx.createRadialGradient(W / 2, H * 0.56, H * 0.12, W / 2, H * 0.56, H * 0.78);
       ng.addColorStop(0, 'rgba(4,10,22,' + (darkK * 0.25).toFixed(3) + ')');

@@ -2344,7 +2344,11 @@
     }
   }
 
-  function setARBackdrop(v) { if (G) G.arTarget = clamp(v || 0, 0, 1); }
+  function setARBackdrop(v, instant) {
+    if (!G) return;
+    G.arTarget = clamp(v || 0, 0, 1);
+    if (instant) G.arBackdrop = G.arTarget; // 카메라 끌 때는 페이드 없이 즉시 정글 배경으로 복귀
+  }
 
   /* ============================== 렌더 루프 ============================== */
   let ctx = null, running = false, lastTs = 0;
