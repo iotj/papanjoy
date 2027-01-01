@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7e9fb">
+<meta name="description" content="Papanjoy — family-made web games. Free to play in your browser, no login, no download.">
+<title>Papanjoy — Family-made web games</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23ffd3e8'/%3E%3Cpath d='M32 47s-15-8.6-15-19.2C17 22 21.4 18 26.3 18c2.5 0 4.6 1.2 5.7 3 1.1-1.8 3.2-3 5.7-3C42.6 18 47 22 47 27.8 47 38.4 32 47 32 47z' fill='%23f477b0'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --ink:#523a86;
+    --ink-deep:#41276d;
+    --ink-soft:#7c68a8;
+    --pink:#ff86b5;
+    --pink-deep:#e2579b;
+    --card:#ffffffd9;
+    --line:#ffffff;
+  }
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    margin:0;
+    min-height:100vh;
+    color:var(--ink);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", Roboto, sans-serif;
+    background:
+      radial-gradient(900px 520px at 12% -8%, #ffe1f1 0%, transparent 60%),
+      radial-gradient(800px 520px at 95% 8%, #e6dcff 0%, transparent 60%),
+      radial-gradient(700px 480px at 50% 110%, #fff2d9 0%, transparent 62%),
+      #f8effc;
+    background-attachment:fixed;
+    line-height:1.55;
+  }
+  .wrap{
+    max-width:760px;
+    margin:0 auto;
+    padding:clamp(28px, 7vw, 64px) 20px 40px;
+  }
+  header{ text-align:center; margin-bottom:clamp(22px, 5vw, 36px); }
+  .logo{
+    display:inline-flex;
+    align-items:center;
+    gap:10px;
+    font-weight:800;
+    font-size:clamp(36px, 9vw, 52px);
+    letter-spacing:-0.02em;
+    color:var(--ink-deep);
+    line-height:1.05;
+  }
+  .logo svg{ width:0.7em; height:0.7em; flex:none; transform:translateY(0.04em); }
+  .tagline{
+    margin:8px 0 0;
+    font-size:clamp(16px, 4vw, 20px);
+    font-weight:700;
+    color:var(--pink-deep);
+    letter-spacing:0.01em;
+  }
+  .lead{
+    margin:14px auto 0;
+    max-width:30em;
+    font-size:clamp(14px, 3.6vw, 16px);
+    color:var(--ink-soft);
+  }
+  .card{
+    display:block;
+    text-decoration:none;
+    color:inherit;
+    background:var(--card);
+    border:2px solid var(--line);
+    border-radius:28px;
+    box-shadow:0 10px 30px rgba(110,80,170,.18), 0 2px 0 rgba(255,255,255,.9) inset;
+    overflow:hidden;
+    transition:transform .18s ease, box-shadow .18s ease;
+  }
+  .card:hover, .card:focus-visible{
+    transform:translateY(-3px);
+    box-shadow:0 16px 36px rgba(110,80,170,.26), 0 2px 0 rgba(255,255,255,.9) inset;
+    outline:none;
+  }
+  .card:focus-visible{ outline:3px solid var(--pink); outline-offset:3px; }
+  .thumb{
+    display:block;
+    width:100%;
+    height:auto;
+    aspect-ratio:1031 / 580;
+    object-fit:cover;
+    background:#f4e9fb;
+    border-bottom:2px solid var(--line);
+  }
+  .body{ padding:clamp(16px, 4vw, 24px) clamp(16px, 4vw, 24px) clamp(18px, 4vw, 24px); }
+  .row{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:8px 12px;
+    justify-content:space-between;
+  }
+  .card h2{
+    margin:0;
+    font-size:clamp(22px, 5.5vw, 28px);
+    letter-spacing:-0.01em;
+    color:var(--ink-deep);
+  }
+  .badge{
+    font-size:12.5px;
+    font-weight:700;
+    color:var(--ink-soft);
+    background:#f2eaff;
+    border:1px solid #fff;
+    border-radius:999px;
+    padding:4px 11px;
+    white-space:nowrap;
+  }
+  .desc{
+    margin:10px 0 16px;
+    font-size:clamp(14px, 3.6vw, 16px);
+    color:var(--ink-soft);
+  }
+  .cta{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    min-height:48px;
+    padding:0 22px;
+    border-radius:999px;
+    font-weight:800;
+    font-size:16px;
+    color:#fff;
+    background:linear-gradient(180deg, #ffb0d0 0%, #f477b0 55%, #dc5ba3 100%);
+    box-shadow:0 4px 0 #b3448a, 0 8px 18px rgba(200,80,150,.30);
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .card:hover .cta, .card:focus-visible .cta{
+    transform:translateY(2px);
+    box-shadow:0 2px 0 #b3448a, 0 5px 12px rgba(200,80,150,.28);
+  }
+  footer{
+    margin-top:clamp(28px, 6vw, 44px);
+    text-align:center;
+    font-size:13px;
+    color:var(--ink-soft);
+  }
+  footer .heart{ color:var(--pink-deep); }
+  @media (prefers-reduced-motion: reduce){
+    .card, .cta{ transition:none; }
+    .card:hover, .card:focus-visible{ transform:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 51s-19-10.9-19-24.3C13 19.6 18.4 14.6 24.6 14.6c3.2 0 5.9 1.5 7.4 3.9 1.5-2.4 4.2-3.9 7.4-3.9C45.6 14.6 51 19.6 51 26.7 51 40.1 32 51 32 51z" fill="#f477b0"/><path d="M22 22c2-3.4 6.5-3.8 8.6-1.4" stroke="#fff" stroke-width="3.2" stroke-linecap="round" fill="none" opacity=".85"/></svg>
+      <span>Papanjoy</span>
+    </div>
+    <p class="tagline">Family-made web games</p>
+    <p class="lead">Small, happy browser games made together at home. Free to play — no login, no download.</p>
+  </header>
+
+  <main>
+    <a class="card" href="./20-gates/" aria-label="20 Gates — Play Now">
+      <img class="thumb" src="./assets/20-gates-thumb.png" width="1031" height="580" alt="20 Gates title screen: a pastel cloud runway with a fairy character in a dreamy glass palace">
+      <div class="body">
+        <div class="row">
+          <h2>20 Gates</h2>
+          <span class="badge">Play in browser</span>
+        </div>
+        <p class="desc">Run down the cloud runway, pick a gate, and get a whole new look at every one of the 20 gates. Finish the run in the Photo Zone and save your photo.</p>
+        <span class="cta">▶&nbsp; Play Now</span>
+      </div>
+    </a>
+  </main>
+
+  <footer>
+    Made with <span class="heart" aria-hidden="true">♥</span> by Papanjoy
+  </footer>
+</div>
+</body>
+</html>
