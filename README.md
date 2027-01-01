@@ -1,4 +1,4 @@
-# Papanjoy
+# PapanJoy
 
 Family-made web games — free to play in the browser, no login, no download.
 
@@ -14,8 +14,8 @@ Family-made web games — free to play in the browser, no login, no download.
 
 Static files served by GitHub Pages straight from the `main` branch root. `.nojekyll` is present so every file is served untouched.
 
-- `index.html` — Papanjoy landing page
+- `index.html` — PapanJoy landing page
 - `assets/` — landing page thumbnail
 - `20-gates/` — self-contained HTML5 build of *20 Gates* (opens on `20-gates/index.html`)
 
-© Papanjoy
+© PapanJoy
