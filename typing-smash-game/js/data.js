@@ -18,10 +18,12 @@
   ];
 
   // 난이도별 운석 낙하·스폰·동시 등장 설정
+  // 2027-01-02 "운석 너무 빨리 떨어져" 피드백 → 낙하 속도 약 38~45% 완화(긴 문장일수록 더 천천히),
+  // 스폰 간격은 여유 있게 늘리고 동시 등장 운석은 낱말 3 · 문장 2개로 제한.
   const LEVEL_CFG = {
-    word: { maxActive: 4, spawnMult: 1.0, travelBase: 4.2, travelPerChar: 0.18, minTravel: 3.6 },
-    short: { maxActive: 3, spawnMult: 1.14, travelBase: 4.8, travelPerChar: 0.105, minTravel: 4.2 },
-    long: { maxActive: 2, spawnMult: 1.32, travelBase: 5.4, travelPerChar: 0.078, minTravel: 5.0 }
+    word: { maxActive: 3, spawnMult: 1.0, travelBase: 6.8, travelPerChar: 0.3, minTravel: 6.0 },
+    short: { maxActive: 2, spawnMult: 1.25, travelBase: 8.2, travelPerChar: 0.2, minTravel: 7.4 },
+    long: { maxActive: 2, spawnMult: 1.5, travelBase: 9.4, travelPerChar: 0.145, minTravel: 9.0 }
   };
 
   const MODES = [
@@ -102,12 +104,12 @@
     smashShield: 100,
     shieldHit: 20,
     waveSeconds: 20,
-    waveSpeedStep: 0.05,
-    maxWaveSpeedUp: 0.55,
-    spawnBase: 2.25,
-    spawnWaveStep: 0.11,
-    spawnMin: 0.95,
-    maxActiveMax: 5,
+    waveSpeedStep: 0.035,
+    maxWaveSpeedUp: 0.3,
+    spawnBase: 3.2,
+    spawnWaveStep: 0.075,
+    spawnMin: 1.7,
+    maxActiveMax: 4,
     raceDuration: 60,
     comboStep: 0.1,
     comboMaxSteps: 20,
