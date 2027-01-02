@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#070d14">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="description" content="양손에 썬더 해머(오른손)와 스톰 액스를 든 채로, 손을 올려 하늘 번개를 저장해 발사하고, 원을 그리며 흔들어 하늘을 날아 내려찍어 쌍둥이 충격파를 터뜨리는 핸드 제스처 AR 액션 게임">
-<title>미디어파이프 썬더 해머 AR (웹 AR)</title>
+<meta name="description" content="오른손엔 썬더 해머, 왼손엔 스톰 액스! 레고손에서 소리로 \"스톰\"/\"묠\"을 외치면 무기가 날아오고, 손을 올려 하늘 번개를 저장해 발사하며, 회전 비행으로 내려찍어 쌍둥이 충격파를 터뜨리는 핸드 제스처 AR 액션 게임">
+<title>썬더 해머 AR (웹 AR)</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<canvas id="view" aria-label="미디어파이프 썬더 해머 AR 전장"></canvas>
+<canvas id="view" aria-label="썬더 해머 AR 전장"></canvas>
 
 <!-- ═══════════ HUD ═══════════ -->
 <div id="hud" class="hidden" aria-hidden="true">
@@ -41,6 +41,16 @@
 
   <div id="stateBadge" role="status" data-phase="lego" aria-live="polite">
     <span id="badgeText">🤏 레고손 → ✊ 잡기 → 👉 번개</span>
+  </div>
+
+  <!-- v4: 🎤 음성 무기 소환 도크 (레고손 상태에서 "스톰"/"묠" · 1탭 대체 버튼 포함) -->
+  <div id="voiceDock" aria-label="음성 무기 소환">
+    <button id="btnVoice" class="voiceBtn" type="button" aria-label="음성 인식 켜기·끄기" aria-pressed="false">🎤 음성 OFF</button>
+    <div id="voiceSums">
+      <button id="btnVoiceStorm" class="voiceBtn voiceSum vStorm" type="button" aria-label="스톰 소환">"스톰"<small>소환</small></button>
+      <button id="btnVoiceMjo" class="voiceBtn voiceSum vMjo" type="button" aria-label="묠 소환">"묠"<small>소환</small></button>
+    </div>
+    <span id="voicePill" class="voicePill" role="status" aria-live="polite">🎤 음성 OFF</span>
   </div>
 
   <div id="toast" role="status"></div>
@@ -94,7 +104,9 @@
       <li><i>🤏</i><span><b>레고손·잡기</b> 무기를 불러 손에 장착 (오프라인 · AR)</span></li>
       <li><i>💨</i><span><b>앞으로 번개·던지기</b> 번개 빔 / 회전하며 날아가 꽂히는 무기</span></li>
       <li><i>🚀</i><span><b>점프 비행</b> 하늘로 날아올라 번개 오라 공중 부양</span></li>
-      <li><i>💥</i><span><b>궁극기 천둥 심판</b> 공격을 맞혀 충전 → 모든 적에게 180 대미지!</span></li>
+      <li><i>💥</i><span><b>궁극기 천둥 심판</b> 적을 계속 때려야 차오르는 느린 충전(빔 약 26회!) → 모든 적에게 180 대미지!</span></li>
+      <li><i>🎤</i><span><b>음성 소환</b> 🤏 레고손 상태에서 "스톰" → 스톰 액스 · "묠" → 썬더 해머! (버튼 소환도 OK)</span></li>
+      <li><i>🪞</i><span><b>거울 · 카메라 전환</b> 맥북 웹캠은 자동 거울! 🔄 카메라 전환 · 🪞 좌우 반전 버튼 · 망치를 뒤집으면 내려찍기!</span></li>
     </ul>
 
     <button id="btnStart" class="startBtn" type="button"><i>⚡</i> 게임 시작</button>
@@ -120,8 +132,14 @@
 <!-- ═══════════ 조작법 ═══════════ -->
 <div id="helpBackdrop" class="sheetBackdrop hidden" hidden></div>
 <section id="helpSheet" class="sheet hidden" hidden aria-label="조작법">
-  <div class="sheetHead"><h3>조작법 · v3 양손 쌍수</h3><button id="btnHelpClose" class="iconBtn" type="button" aria-label="닫기">✕</button></div>
+  <div class="sheetHead"><h3>조작법 · v4 양손 쌍수 · 사방 포위</h3><button id="btnHelpClose" class="iconBtn" type="button" aria-label="닫기">✕</button></div>
   <div class="sheetBody">
+    <h4>🎤 음성 무기 소환 (왼손·오른손 상관없이!)</h4>
+    <ul>
+      <li><b>🎤 음성</b> 버튼을 켜고(또는 키보드 <b>V</b>), 어느 손이든 <b>🤏 레고손 자세</b>일 때 말해요! <b>"스톰"</b> → <b>스톰 액스</b>가, <b>"묠"</b> → <b>썬더 해머</b>가 그 손으로 날아와요.</li>
+      <li>음성 인식이 안 되는 앱/브라우저에서도 왼쪽의 <b>"스톰" 소환 · "묠" 소환</b> 버튼을 톡 누르면 똑같이 소환돼요!</li>
+      <li>상태 필에 <b>🎤 듣는 중...</b> / <b>최근 인식: "스톰"</b> 이 표시돼요. 레고손 상태가 아니면 아무리 불러도 오지 않아요!</li>
+    </ul>
     <h4>🤝 양손 무기 (실제 손만 보임)</h4>
     <ul>
       <li><b>오른손 ✋ → 썬더 해머</b>, <b>왼손 🖐 → 스톰 액스</b>! 양손을 다 보여주면 두 무기가 동시에 손에 장착돼요. 실제 손에 맞춰 무기 크기가 자동으로 정해지고, 가짜 손은 사라져요.</li>
@@ -133,8 +151,11 @@
       <li><b>⚡ 번개 저장</b> 손을 화면 위쪽(위 36% 안)으로 들어 올리면 하늘 번개가 무기 머리로 쏟아져 저장돼요(0~100%). 저장 중엔 적 데미지 0 · 궁극기 충전 0!</li>
       <li><b>🔥 번개 발사</b> 손을 앞으로 내밀기(또는 검지로 가리키기) → 저장된 번개가 저장량 비례로 폭발! 저장량이 클수록 더 굵고 강해요(최대 120 대미지 + 큰 넉백).</li>
       <li><b>🌀 회전 비행</b> 무기를 든 손으로 원을 그리듯 크게 흔들면 하늘로 날아올라요! 공중에서 손을 확 아래로 내리치면 <b>⚡ 내려찍기 충격파</b>!</li>
+      <li><b>🪓 망치 머리를 아래로 뒤집으면</b>(손끝이 위 기준 120° 이상 아래) 지면에서든 공중에서든 바로 <b>⚡ 내려찍기 충격파</b>! 다시 위로 들었다가 또 뒤집으면 한 번 더!</li>
+      <li><b>🪞 좌우 반전(거울)</b> 카메라 AR 화면 오른쪽 <b>🪞 좌우 반전 · 거울 ON/OFF</b> 버튼 — 맥북·데스크톱 웹캠은 <b>처음부터 거울 모드</b>로 켜져요! <b>🔄 카메라 전환</b> 버튼으로 전면 ↔ 후면을 바꿀 수 있어요(카메라가 하나뿐인 기기는 지금 화면 유지).</li>
       <li><b>✊ 주먹</b>으로 잡기 · <b>👉 검지</b>로 번개 빔 · <b>💨 빠른 스윙 후 펴기</b> 던지기 · <b>🚀 위로 확 올리기</b> 점프 비행도 그대로!</li>
-      <li><b>💥 궁극기 천둥 심판</b> 공격을 맞히면 게이지가 차요. 100% 완충되면 <b>💥 천둥 심판</b> 버튼을 톡! (화면 안 모든 악당에게 <b>180 대미지</b> + 기절)</li>
+      <li><b>💥 궁극기 천둥 심판</b> 공격을 맞히면 게이지가 <b>아주 천천히</b> 차요(빔 1회 +3~4 · 약 25~30회 적중!). 100% 완충되면 <b>💥 천둥 심판</b> 버튼을 톡! (화면 안 모든 악당에게 <b>180 대미지</b> + 기절)</li>
+      <li><b>🥊 v4 난이도</b> 악당이 <b>사방(위·좌·우·좌하·우하)에서</b> 몰려오고, 웨이브마다 더 강해지고 더 많이 나와요! 체력은 12초 동안 맞지 않아야 조금씩 차요.</li>
     </ul>
     <h4>🎮 오프라인(미니앱) · 터치/키보드</h4>
     <ul>
@@ -143,7 +164,7 @@
       <li><b>⚡ 번개 저장(키보드 C 꾹)</b> 누르고 있으면 저장 → <b>🔥 번개 발사(키보드 F)</b> · <b>🌀 회전 비행(키보드 G)</b></li>
       <li><b>💥 천둥 심판</b>: 100% 완충되면 버튼 톡 또는 키보드 <b>U</b>·<b>Space</b>! 게이지는 적을 때려야 차요.</li>
     </ul>
-    <p class="sheetNote">무기가 가만히 있을 때(손에 들고 정지·땅에 꽂힘·공중 정지)는 악당과 겹쳐도 데미지가 0이고, 하늘 번개 저장 중에도 적 데미지 0 · 궁극기 0이에요. 소환 비행·던져 날아가는 중·번개 빔·저장 번개 발사·내려찍기 충격파일 때만 악당 피가 닳아요!<br>카메라·손 인식은 웹 AR 빌드(HTTPS)에서만 동작해요. 미니앱(오프라인)에서는 손 선택 칩으로 두 무기를 모두 테스트할 수 있어요.</p>
+    <p class="sheetNote">무기가 가만히 있을 때(손에 들고 정지·땅에 꽂힘·공중 정지)는 악당과 겹쳐도 데미지가 0이고, 하늘 번개 저장 중에도 적 데미지 0 · 궁극기 0이에요. 소환 비행·던져 날아가는 중·번개 빔·저장 번개 발사·내려찍기 충격파일 때만 악당 피가 닳아요!<br>카메라·손 인식은 웹 AR 빌드(HTTPS)에서만 동작해요. 미니앱(오프라인)에서는 손 선택 칩 · 음성/버튼 소환으로 두 무기를 모두 테스트할 수 있어요.</p>
   </div>
 </section>
 

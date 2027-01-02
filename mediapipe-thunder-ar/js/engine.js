@@ -1,5 +1,19 @@
 /* ============================================================================
-   미디어파이프 썬더 해머 AR — 게임 엔진 v3 (순수 로직, DOM 의존 0)
+   썬더 해머 AR — 게임 엔진 v4 (순수 로직, DOM 의존 0)
+   ── v4: 🥊 더 어렵게 + 🐻 브롤스타즈식 느린 궁극기 충전 + 🌀 사방 포위 ──────────────
+     · 악당 체력·공격력·이동 속도·스폰 주기 상향 + 웨이브 스케일 강화(HP +16%/웨이브·공격 +6%·속도 +5%)
+       (쉐도우 러너 58HP · 아머 브루트 130HP · 타이탄 드론 78HP · 쉐도우 타이탄 400HP → 웨이브 3 보스 528HP)
+     · 적 더 많게: 웨이브당 8격파 · 동시 적 상한 4+웨이브/2 (최대 10명, 기존 3·최대 5) · 스폰 간격 2.2-0.16×wave(최소 0.7초)
+     · 사방으로 적이 있게: 화면 가장자리 7방향(top·upperLeft·upperRight·left·right·lowerLeft·lowerRight)에서
+       번가아 스폰 → 플레이어(손) 중심 원형 링으로 접근하며 맴돌고 공격. 생성 순간 가장자리에 위협 표시(G.threats).
+     · 피 충전 속도 낮게: 무피격 12초 뒤 0.5/s 회복(기존 6초 뒤 2.5/s) · 웨이브 클리어 +3 HP(기존 +8).
+       플레이어 무적 0.55초(기존 0.7) · 적 근접 공격 주기 1.65초(보스 1.9초, 기존 2.2·2.4) — 방치하면 금방 쓰러진다!
+     · 궁극기 「천둥 심판」 충전을 대폭 낮춤: 적중 1회당 +3~4 (기존 +12~14), 콤보 보너스 최대 +1, 격파 +2
+       → 빔/던지기 연속 26회, 내려찍기/저장 발사 연속 21회면 100% (Brawl-Stars식 느린 궁극기!)
+     · 100% 완충 시 발동 효과는 그대로: 화면 전체 180 대미지 + 1.2초 기절 + 번개 기둥 6줄 이상!
+     · 정지 상태(held·planted·호버·공중 정지)와 하늘 번개 저장은 여전히 데미지 0 · 궁극기 충전 0.
+     · 그래픽(v4): 모션 블러 샘플(w.smear) · 빔 잔광(G.beamGlows) · 파티클 상한(CFG.MAX_FX) ·
+       파편(shard)·전기 아크(arc)·먼지(dust) 파티클 · 위협 표시(G.threats) 데이터.
    ── 양손 쌍수(DUAL-WIELD) v3 ───────────────────────────────────────────────
      · 오른손(right) = 썬더 해머(Thunder Hammer)   · 왼손(left) = 스톰 액스(Storm Axe)
      · AR 카메라에서 두 손을 동시에 추적(HandLandmarker numHands: 2), 실제 손만 보이고
@@ -39,15 +53,40 @@
     FLY_RISE: 1.15, FLY_FALL: 1.5, AIR_MIN: 0.3, AIR_DODGE: 0.5,
     GROUND_Y: 0.66, SLAM_RADIUS: 0.34, SLAM_DMG: 68, SLAM_DIVE_T: 0.1, SLAM_CD: 0.75,
     SLAM_KNOCK: 0.22, SLAM_STUN: 0.55,
-    // 웨이브
-    WAVE_KILLS: 5, BOSS_EVERY: 3,
+    // 웨이브 (v4: 웨이브가 오를수록 체력·공격력·이동 속도가 가파르게 상승 · 웨이브당 8격파)
+    WAVE_KILLS: 8, BOSS_EVERY: 3,
+    WAVE_HP_MULT: 0.16, WAVE_DMG_MULT: 0.06, WAVE_SPD_MULT: 0.05,
+    // v4: 스폰 주기 — 기존 (3.4 - 0.2×wave, 최소 1.25) → (2.2 - 0.16×wave, 최소 0.7)
+    SPAWN_BASE: 2.2, SPAWN_WAVE_STEP: 0.16, SPAWN_MIN: 0.7, SPAWN_FIRST: 0.35,
+    // v4: 동시 적 상한 — 기본 4 + 웨이브/2, 최대 10 (기존 기본 3 · 최대 5)
+    ENEMY_CAP_BASE: 4, MAX_ENEMIES: 10,
+    // v4: 적 근접 공격 주기 (기존 2.2초 · 보스 2.4초 → 1.65초 · 보스 1.9초)
+    ATK_CD: 1.65, BOSS_ATK_CD: 1.9,
+    // v4: 플레이어 — 무적 0.55초(기존 0.7) · 낮은 체력 충전: 12초 무피격 뒤 0.5/s 회복(기존 6초 뒤 2.5/s) · 웨이브 클리어 +3 HP(기존 +8)
+    HURT_INVULN: 0.55, REGEN_DELAY: 12.0, REGEN_RATE: 0.5, WAVE_HEAL: 3,
     COMBO_T: 2.6,
-    HURT_INVULN: 0.7,
-    MAX_ENEMIES: 5,
-    // 궁극기 「천둥 심판」 — 액티브 공격 적중/격파로 게이지 충전(0~100)
+    // v4: 360° 사방 포위 — 화면 가장자리 7방향 스폰 구역(위·좌상·우상·좌·우·좌하·우하)
+    SPAWN_ZONES: [
+      { id: 'top', nx: 0.50, ny: 0.245 },
+      { id: 'upperLeft', nx: 0.14, ny: 0.285 },
+      { id: 'upperRight', nx: 0.86, ny: 0.285 },
+      { id: 'left', nx: 0.10, ny: 0.47 },
+      { id: 'right', nx: 0.90, ny: 0.47 },
+      { id: 'lowerLeft', nx: 0.14, ny: 0.675 },
+      { id: 'lowerRight', nx: 0.86, ny: 0.675 }
+    ],
+    ATK_RING: 0.115, BOSS_RING: 0.15, DRONE_RING: 0.25,
+    ENEMY_X_MIN: 0.06, ENEMY_X_MAX: 0.94, ENEMY_Y_MIN: 0.12, ENEMY_Y_MAX: 0.80,
+    THREAT_T: 1.5, MAX_THREATS: 8,
+    // v4: 그래픽 — 모션 블러 샘플 수 · 빔 잔광 수명 · 파티클 상한(Android 경량)
+    SMEAR_SAMPLES: 4, BEAM_GLOW_T: 0.34, BEAM_GLOW_MAX: 8, MAX_FX: 150,
+    // v4: 🎤 음성 무기 소환 — 레고손(소환 대기) 상태 유지 시간(초)과 소환 명령어
+    LEGO_READY_T: 5.0,
+    // 궁극기 「천둥 심판」 — v4: 브롤스타즈식 느린 충전(0~100)
+    //   적중 1회당 +3~4 (기존 +12~14), 콤보 보너스 최대 +1 (기존 +8), 격파 +2 (기존 +8)
     ULT_MAX: 100, ULT_DMG: 180, ULT_STUN: 1.2, ULT_KNOCK: 0.26,
-    ULT_GAIN: { summon: 12, beam: 12, throw: 14, slam: 14, fire: 14 },
-    ULT_COMBO_BONUS: 8, ULT_KILL_BONUS: 8,
+    ULT_GAIN: { summon: 3, beam: 3, throw: 3, slam: 4, fire: 4 },
+    ULT_COMBO_BONUS: 1, ULT_KILL_BONUS: 2,
     ULT_MIN_PILLARS: 6, ULT_CAST_T: 1.55, ULT_BLAST_T: 0.42, ULT_HITSTOP: 0.12,
     ULT_SCORE_BONUS: 400, ULT_SCORE_PER_HIT: 60,
     // ── v3: 실측 손맞춤 비율 (README.md 출처 참고) ──
@@ -73,22 +112,27 @@
     CHARGE_BOLT_T: 0.12,
     FIRE_BASE_DMG: 22, FIRE_BONUS_DMG: 98, FIRE_KNOCK: 0.24, FIRE_KNOCK_BASE: 0.04,
     FIRE_T: 0.44, FIRE_CD: 0.5, FIRE_LEN: 1.05, FIRE_LEN_BONUS: 0.55,
-    FIRE_HALF_W: 0.05, FIRE_ULT_GAIN: 14,
+    FIRE_HALF_W: 0.05,
     // ── v3: 🌀 회전 비행 → 하늘 → ⚡ 급강하 내려찍기 ──
     SPIN_WINDOW: 0.8, SPIN_ANGLE: 4.19, SPIN_MIN_R: 0.03, SPIN_MAX_R: 0.42,
     SPIN_MIN_SAMPLES: 6, SPIN_CD: 1.0, SPIN_TELEPORT: 0.28, SPIN_BURST_T: 0.7,
     SPIN_MAX_CV: 0.33, SPIN_MIN_NET: 0.85,
     SLAM_DOWN_VEL: 2.2,
+    // v4: 망치 머리(손끝)가 위쪽 0° 기준 120° 이상 아래를 향하면(손을 뒤집으면) 내려찍기!
+    SLAM_TILT_ANGLE: 2.1,
     // ── v3: 🤝 쌍수 동시 내려찍기 보너스 ──
     DUAL_SLAM_WINDOW: 0.3, DUAL_SLAM_RADIUS: 0.42, DUAL_SLAM_SCORE: 150
   };
 
   // 악당 — 모두 이 게임만의 오리지널 이름
+  // v4: 악당 전면 상향 (v3 → v4)
+  //   러너 44HP·8dmg·0.075 → 58HP·11dmg·0.092 / 브루트 95·12·0.042 → 130·16·0.054
+  //   드론 62·9·0.090·2.4s → 78·12·0.112·1.85s / 보스 320·16·0.038 → 400·22·0.048
   var ENEMIES = {
-    runner: { type: 'runner', name: '쉐도우 러너',  icon: '🗡️', hp: 44,  dmg: 8,  speed: 0.075, adv: 0.05,  lineY: 0.600, scale: 0.00100, art: 'aegis', rad: 0.055, flying: false, score: 100 },
-    brute:  { type: 'brute',  name: '아머 브루트',  icon: '🤖', hp: 95,  dmg: 12, speed: 0.042, adv: 0.032, lineY: 0.570, scale: 0.00122, art: 'mech',  rad: 0.070, flying: false, score: 180 },
-    drone:  { type: 'drone',  name: '타이탄 드론',  icon: '🛸', hp: 62,  dmg: 9,  speed: 0.090, adv: 0.0,   lineY: 0.300, scale: 0.00092, art: 'mech',  rad: 0.055, flying: true,  score: 220, fireCd: 2.4, shotDur: 0.95 },
-    boss:   { type: 'boss',   name: '쉐도우 타이탄', icon: '👑', hp: 320, dmg: 16, speed: 0.038, adv: 0.022, lineY: 0.520, scale: 0.00125, art: 'titan', rad: 0.090, flying: false, boss: true, score: 600 }
+    runner: { type: 'runner', name: '쉐도우 러너',  icon: '🗡️', hp: 58,  dmg: 11, speed: 0.092, adv: 0.066, lineY: 0.600, scale: 0.00100, art: 'aegis', rad: 0.055, flying: false, score: 100 },
+    brute:  { type: 'brute',  name: '아머 브루트',  icon: '🤖', hp: 130, dmg: 16, speed: 0.054, adv: 0.042, lineY: 0.570, scale: 0.00122, art: 'mech',  rad: 0.070, flying: false, score: 180 },
+    drone:  { type: 'drone',  name: '타이탄 드론',  icon: '🛸', hp: 78,  dmg: 12, speed: 0.112, adv: 0.09,  lineY: 0.300, scale: 0.00092, art: 'mech',  rad: 0.055, flying: true,  score: 220, fireCd: 1.85, shotDur: 0.85 },
+    boss:   { type: 'boss',   name: '쉐도우 타이탄', icon: '👑', hp: 400, dmg: 22, speed: 0.048, adv: 0.030, lineY: 0.520, scale: 0.00125, art: 'titan', rad: 0.090, flying: false, boss: true, score: 600 }
   };
 
   function makeWeapon(type, side) {
@@ -104,7 +148,11 @@
       fireCd: 0, poseFireT: 0, beamCd: 0,
       spinHist: [], spinCd: 0, spinAngle: 0, spinRadius: 0, spinDir: 1, spinFlyT: 0,
       slamCd: 0, slamPending: null, poseSlamT: 0,
-      holdAngle: undefined, fit: null
+      holdAngle: undefined, fit: null,
+      // v4: 모션 블러용 최근 자세 샘플(링 버퍼)
+      smear: [], smearT: 0,
+      // v4: 🎤 음성 소환 — voice=음성으로 불러낸 무기 · handSide=어느 손에 배정됐는지(null=기본 손)
+      voice: false, handSide: null
     };
   }
   function makeCamHand() {
@@ -124,6 +172,8 @@
       hp: CFG.HP_MAX, hurtT: 0, lastHurt: -99,
       score: 0, kills: 0, wave: 1, combo: 0, comboT: 0, bestCombo: 0,
       enemies: [], shots: [], fx: [], events: [], cracks: [],
+      // v4: 가장자리 위협 표시(사방 스폰 예고) · 빔 잔광(모션 블러)
+      threats: [], beamGlows: [],
       camMode: 0, arBackdrop: 0,
       // 비행(공중) — 양손 공용 고도
       flying: false, alt: 0, flyT: 0, auraT: 0,
@@ -143,6 +193,8 @@
       fakeHandHidden: false,
       // 오프라인 손 선택: 'right'(오른손 해머) | 'left'(왼손 액스) | 'both'(쌍수 동시!)
       slot: 'right', chargeHold: false,
+      // v4: 레고손 소환 대기 남은 시간(초) — 이 동안 음성 "스톰"/"묠" 으로 무기를 불러낸다
+      legoReadyT: 0,
       dualSlamT: 0, dualSlamCount: 0, _lastSlam: null, _chargeToastT: 0,
       handVy: 0, handVyL: 0, _prevHandY: undefined, _prevHandYL: undefined,
       poseLegoT: 0, poseThrustT: 0, poseThrowT: 0, poseSlamT: 0, poseFireT: 0,
@@ -239,9 +291,11 @@
     this.reset();
     G.W = w; G.H = h;
     G.started = true; G.over = false;
-    G.spawnT = 0.5;
-    this.spawnEnemy('runner', { nx: 0.30, ny: 0.38 });
-    this.spawnEnemy('runner', { nx: 0.72, ny: 0.36 });
+    G.spawnT = CFG.SPAWN_FIRST;
+    // v4: 시작부터 사방(좌상·우상·위)에서 3방향 포위
+    this.spawnEnemy('runner', { zone: 'upperLeft' });
+    this.spawnEnemy('runner', { zone: 'upperRight' });
+    this.spawnEnemy('runner', { zone: 'top' });
     this.emit('start');
     return G;
   };
@@ -278,8 +332,20 @@
     if (instant) G.arBackdrop = G.camMode;
   };
   P.weaponForSide = function (side) { return side === 'left' ? this.G.axe : this.G.hammer; };
-  P.weaponHand = function (w) { return (w && w.type === 'axe') ? this.G.handL : this.G.hand; };
-  P.camHandOf = function (w) { return (w && w.type === 'axe') ? this.G.camHandL : this.G.camHand; };
+  // v4: 무기가 어느 손에 속했는지 — 음성 소환으로 다른 손에 배정(handSide)될 수 있다 (왼손·오른손 무관!)
+  P.weaponSide = function (w) {
+    if (!w) return 'right';
+    if (w.handSide === 'left' || w.handSide === 'right') return w.handSide;
+    return w.type === 'axe' ? 'left' : 'right';
+  };
+  P.weaponHand = function (w) { return this.weaponSide(w) === 'left' ? this.G.handL : this.G.hand; };
+  P.camHandOf = function (w) { return this.weaponSide(w) === 'left' ? this.G.camHandL : this.G.camHand; };
+  // 사이드에 배정된 무기 목록 (기본: 왼손=스톰 액스 · 오른손=썬더 해머 / 음성 소환 시 바뀔 수 있음)
+  P.sideWeapons = function (side) {
+    var G = this.G, out = [];
+    for (var i = 0; i < G.weapons.length; i++) if (this.weaponSide(G.weapons[i]) === side) out.push(G.weapons[i]);
+    return out;
+  };
 
   P._updateSide = function (side, dt, camMode) {
     var G = this.G;
@@ -303,23 +369,30 @@
     if (isLeft) G.handDetectedL = !!(camMode && H.active);
     else G.handDetected = !!(camMode && H.active);
 
-    // ── AR 카메라: 손이 추적되면 그 손의 무기는 손에 자동 장착(held) — 실제 손만 보인다 ──
+    // ── AR 카메라: 손이 추적되면 그 손에 배정된 무기는 손에 자동 장착(held) — 실제 손만 보인다 ──
+    var ws = this.sideWeapons(side);
     var w = this.weaponForSide(side);
     if (camMode) {
-      if (H.active) {
-        if (w.state === 'hidden' || w.state === 'summoning') {
-          w.state = 'held'; w.arrived = true; w.trail = []; w.t = 0; w.hitSet = {}; w.targetId = null;
-          w.nx = H.nx; w.ny = H.ny; w.angle = w.type === 'axe' ? -0.28 : 0.32;
-          w.holdAngle = undefined;
-          this.emit('equip', { w: w.type, side: side, name: w.name });
-        }
-      } else {
-        if (w.state === 'held' || w.state === 'summoning' || w.state === 'planted') {
-          w.state = 'hidden'; w.trail = []; w.arrived = false; w.t = 0;
+      for (var wi = 0; wi < ws.length; wi++) {
+        var ww = ws[wi];
+        if (H.active) {
+          if (ww.state === 'hidden' || ww.state === 'summoning') {
+            ww.state = 'held'; ww.arrived = true; ww.trail = []; ww.t = 0; ww.hitSet = {}; ww.targetId = null;
+            ww.nx = H.nx; ww.ny = H.ny; ww.angle = ww.type === 'axe' ? -0.28 : 0.32;
+            ww.holdAngle = undefined;
+            this.emit('equip', { w: ww.type, side: side, name: ww.name });
+          }
+        } else {
+          if (ww.state === 'held' || ww.state === 'summoning' || ww.state === 'planted') {
+            ww.state = 'hidden'; ww.trail = []; ww.arrived = false; ww.t = 0;
+            ww.voice = false;
+            if (ww.handSide === side) ww.handSide = null;   // 손이 사라지면 기본 손으로 되돌림
+          }
         }
       }
     }
-    // 손 모양(시각용)
+    // 손 모양(시각용) — 이 손에 배정된 무기 기준
+    if (ws.length) w = ws[0];
     var cg = camMode && camFresh ? CH.gesture : '';
     if (cg === 'lego' || cg === 'fist' || cg === 'point' || cg === 'open') H.gesture = cg;
     else if (w.state === 'summoning' || G.poseLegoT > 0) H.gesture = 'lego';
@@ -333,6 +406,12 @@
     var camera = G.arBackdrop > 0.5 || G.camMode === 1;
     this._updateSide('right', dt, camera);
     this._updateSide('left', dt, camera);
+    // v4: 카메라 AR — 어느 손이든 레고손 제스처를 잡으면 '레고손 소환 대기' 상태를 연장한다
+    if (camera) {
+      var fr = (G.t - G.camHand.stamp) < 0.35 && G.camHand.gesture === 'lego';
+      var fl = (G.t - G.camHandL.stamp) < 0.35 && G.camHandL.gesture === 'lego';
+      if (fr || fl) G.legoReadyT = CFG.LEGO_READY_T;
+    }
     // v3: 진짜 카메라 AR(또는 손 인식 추적) 중에는 가짜/카툰 손을 절대 그리지 않는다 → 실제 손만 보인다
     G.fakeHandHidden = (G.camMode === 1) || (G.arBackdrop > 0.5) || G.handDetected || G.handDetectedL;
   };
@@ -362,9 +441,16 @@
     if (hand === 'left') return [G.axe];
     if (hand === 'right') return [G.hammer];
     if (G.camMode === 1) return [G.hammer, G.axe];
-    if (G.slot === 'left') return [G.axe];
-    if (G.slot === 'both') return [G.hammer, G.axe];
-    return [G.hammer];
+    var list;
+    if (G.slot === 'left') list = [G.axe];
+    else if (G.slot === 'both') list = [G.hammer, G.axe];
+    else list = [G.hammer];
+    // v4: 음성으로 불러낸 무기는 현재 슬롯(손 선택)과 상관없이 버튼/키보드로도 잡고 싸울 수 있다
+    for (var i = 0; i < G.weapons.length; i++) {
+      var w = G.weapons[i];
+      if (w.voice && w.state !== 'hidden' && list.indexOf(w) < 0) list.push(w);
+    }
+    return list;
   };
   P.gesture = function (name, opt, hand) {
     var G = this.G;
@@ -372,6 +458,8 @@
     if (name === 'charge') return this.setChargeHold(true);
     if (name === 'ult' || name === 'ultimate') return this.doUltimate();
     if (name === 'jump_fly' || name === 'jump') return this.doJumpFly();
+    // v4: 레고손(소환) 자세 → '레고손 소환 대기' 상태를 연장한다 (이 동안 음성 "스톰"/"묠" 으로 무기를 부름)
+    if (name === 'lego_hand' || name === 'lego') G.legoReadyT = CFG.LEGO_READY_T;
     var list = this.targetWeapons(hand), any = false, i;
     for (i = 0; i < list.length; i++) {
       var w = list[i], r = false;
@@ -394,6 +482,71 @@
     var G = this.G;
     G.chargeHold = !!on;
     return true;
+  };
+
+  /* ── v4: 🎤 음성 무기 소환 (왼손·오른손 상관없이, 레고손 상태에서) ──────────
+     · "스톰" (또는 스톰!·스톰 액스·스톰…) → 스톰 액스(axe) 가 손으로 날아온다
+     · "묠" (또는 묠!·몰·멸…) → 썬더 해머(hammer) 가 손으로 날아온다
+     · 어느 손이든 레고손(소환 대기) 상태면 그 손으로 소환 — 카메라 AR 에서는 요청한 손에
+       handSide 로 배정되어 그 손을 향해 날아가 자동 장착된다. 오프라인은 가상 손 하나를 쓴다.
+     · 레고손 상태가 아니면 소환하지 않는다(voiceNoReady) — 아무 데서나 말해도 안 불러옴. */
+  P.voiceParse = function (text) {
+    var s = String(text || '').toLowerCase().replace(/[\s\.,!?~'"`·…\-_]+/g, '');
+    if (!s) return null;
+    if (s.indexOf('스톰') >= 0) return 'axe';           // 스톰 · 스톰! · 스톰 액스 … (스톰으로 시작하는 말)
+    if (s.indexOf('묠') >= 0) return 'hammer';           // 묠 · 묠! … (묠이 들어간 말)
+    if (/^(몰|멸)/.test(s) && !/^몰라/.test(s)) return 'hammer';   // 몰 · 멸 (fuzzy)
+    return null;
+  };
+  // 이 손이 지금 '레고손(소환 대기)' 상태인가?
+  P.isLegoReady = function (side) {
+    var G = this.G;
+    var H = side === 'left' ? G.handL : G.hand;
+    if (!H.active) return false;
+    if (G.camMode === 1) return H.gesture === 'lego' || G.legoReadyT > 0;
+    return G.legoReadyT > 0;
+  };
+  P.legoReadySides = function () {
+    var out = [];
+    if (this.isLegoReady('left')) out.push('left');
+    if (this.isLegoReady('right')) out.push('right');
+    return out;
+  };
+  // kind: 'axe'("스톰") | 'hammer'("묠") — 소환 시작하면 true
+  P.voiceSummon = function (kind) {
+    var G = this.G;
+    if (kind !== 'axe' && kind !== 'hammer') return false;
+    if (!G.started || G.over) return false;
+    var w = kind === 'axe' ? G.axe : G.hammer;
+    var ready = this.legoReadySides();
+    if (!ready.length) { this.emit('voiceNoReady', { w: kind }); return false; }
+    // 어느 손이 레고손이든 OK: 요청 무기의 기본 손이 레고손이면 그 손, 아니면 첫 번째 레고손
+    var defSide = w.type === 'axe' ? 'left' : 'right';
+    var side = ready.indexOf(defSide) >= 0 ? defSide : ready[0];
+    var curSide = this.weaponSide(w);
+    if (G.camMode === 1) w.handSide = side;
+    if (w.state === 'held') {
+      if (G.camMode !== 1 || curSide === side) { this.emit('voiceAlready', { w: w.type, side: side }); return false; }
+      // 다른 손(레고손)으로 재소환 — 지금 위치에서 그 손으로 날아간다
+      w.state = 'summoning'; w.t = 0; w.arrived = false; w.trail = []; w.hitSet = {}; w.targetId = null;
+      w.fromNx = w.nx; w.fromNy = w.ny; w.voice = true; w.holdAngle = undefined;
+      G.poseLegoT = 0.4; G.legoReadyT = CFG.LEGO_READY_T;
+      this.emit('voiceSummon', { w: w.type, side: side, recalled: true, name: w.name });
+      return true;
+    }
+    if (w.state === 'summoning') { this.emit('voiceAlready', { w: w.type, side: side }); return false; }
+    // hidden 또는 planted → 레고손 소환 (번개 꼬리로 손으로 날아온다)
+    w.voice = true;
+    G.poseLegoT = 0.4; G.legoReadyT = CFG.LEGO_READY_T;
+    var ok = this.doLegoHand(w);
+    if (ok) this.emit('voiceSummon', { w: w.type, side: side, recalled: false, name: w.name });
+    return ok;
+  };
+  // 음성 인식 문장 → 명령 매칭 → 소환 (UI 가 인식 결과를 그대로 넘긴다)
+  P.voiceCommand = function (text) {
+    var kind = this.voiceParse(text);
+    if (!kind) { this.emit('voiceIgnored', { text: String(text || '') }); return false; }
+    return this.voiceSummon(kind);
   };
 
   /* ── v3: 실측 손맞춤 — 손바닥(wrist→middle MCP) 길이로 무기 크기 결정 ── */
@@ -510,6 +663,7 @@
     var beam = { kind: 'beam', w: hm.type, t: CFG.BEAM_T, life: CFG.BEAM_T, nx: ox, ny: oy, dx: dx, dy: dy, len: CFG.BEAM_LEN, halfW: CFG.BEAM_HALF_W, width: 7.5, seed: Math.floor(this.rng() * 99999), hits: 0 };
     beam._inList = true;
     G.beams.push(beam); G.beam = beam;
+    this.addBeamGlow(beam);   // v4: 번개 빔 잔광(모션 블러)
 
     // ── 액티브 판정: 빔 선분 위의 적에게 번개 데미지 ──
     var ax = ox * G.W, ay = oy * G.H;
@@ -582,6 +736,7 @@
       len: len, halfW: halfW, width: 5.5 + 8.5 * q, seed: Math.floor(this.rng() * 99999), hits: 0, _inList: true
     };
     G.beams.push(beam); G.beam = beam;
+    this.addBeamGlow(beam);   // v4: 저장 번개 폭발 빔 잔광
     G.flash = Math.max(G.flash, 0.22 + 0.62 * q);
     G.shake = Math.max(G.shake, 0.24 + 0.62 * q);
     // ── 액티브 판정: 저장 번개 폭발 빔 경로 위 적에게 저장량 비례 데미지 + 넉백 ──
@@ -617,7 +772,8 @@
   /* ── v3: ⚡ 하늘 번개 저장 충전 업데이트 (순수 흡수: 적 데미지 0 · 궁극기 0) ── */
   P.isWeaponChargeable = function (w) {
     var G = this.G;
-    if (G.camMode === 1) return w.side === 'left' ? G.handDetectedL : G.handDetected;
+    if (G.camMode === 1) return this.weaponSide(w) === 'left' ? G.handDetectedL : G.handDetected;
+    if (w.voice && w.state === 'held') return true;   // v4: 음성 소환된 무기는 슬롯과 무관하게 저장 가능
     if (G.slot === 'both') return true;
     if (G.slot === 'left') return w.type === 'axe';
     return w.type === 'hammer';
@@ -732,7 +888,7 @@
       var rCV = meanR > 0 ? Math.sqrt(rVar) / meanR : 9;
       w.spinAngle = sum; w.spinRadius = meanR; w.spinCV = rCV;
       var minR = CFG.SPIN_MIN_R * G.H;
-      // 진짜 원 궤적만: 반지름이 고르게 유지(CV ≤ 0.30) · 한 방향으로 꾸준히(net/sumAbs ≥ 0.85) · 너무 크거나 작지 않음
+      // 진짜 원 궤적만: 반지름이 고르게 유지(CV ≤ 0.33 = CFG.SPIN_MAX_CV) · 한 방향으로 꾸준히(net/sumAbs ≥ 0.85) · 너무 크거나 작지 않음
       var shaped = meanR >= minR && rMin >= minR * 0.5 && rMax <= CFG.SPIN_MAX_R * G.H &&
         rCV <= CFG.SPIN_MAX_CV && (sumAbs > 0 && Math.abs(sum) / sumAbs >= CFG.SPIN_MIN_NET);
       if (shaped && Math.abs(sum) >= CFG.SPIN_ANGLE && w.spinCd <= 0) {
@@ -742,10 +898,36 @@
       }
     }
   };
+  // v4: 무기 머리(손끝 방향)가 화면 아래를 향하는가? — 손이 뒤집혀 손목[0]→중지MCP[9] 방향이 아래로.
+  //   hand.tilt(=atan2(vy, ±vx), 화면 y 아래=+)를 위쪽 0° · 아래쪽 180° 로 환산해
+  //   SLAM_TILT_ANGLE(2.1rad ≈ 120°) 이상이면 true. (카메라 AR 만 tilt 값이 있고 오프라인은 null → 항상 false)
+  P.isHeadDown = function (hand) {
+    if (!hand || hand.tilt === null || hand.tilt === undefined) return false;
+    var s = Math.sin(hand.tilt);
+    if (s <= 0) return false;
+    var fromUp = Math.PI / 2 + Math.asin(clamp(s, -1, 1));
+    return fromUp >= CFG.SLAM_TILT_ANGLE;
+  };
   // v3: 공중에서 손을 화면 아래로 '확' 내리면 자동 급강하 내려찍기 (양손 각각 독립)
+  // v4: v뿐 아니라 망치 머리를 아래로 뒤집기(손 반전, 위쪽 0°→아래 120° 이상)만으로도 내려찍기!
   P.checkHandSlam = function (dt) {
     var G = this.G;
     if (!G.started || G.over) return;
+    // v4: 손 반전(머리 아래) → 내려찍기 (올렸다 다시 뒤집을 때마다 1번, 상승 에지)
+    var sidesT = [[G.hand, G.hammer], [G.handL, G.axe]];
+    for (var ti = 0; ti < 2; ti++) {
+      var hnd = sidesT[ti][0], wpn = sidesT[ti][1];
+      var down = this.isHeadDown(hnd);
+      if (down && !hnd._tiltDown && wpn.state === 'held' && !G.slamPending && !G.axe.slamPending) {
+        var cdT = wpn.type === 'axe' ? G.axe.slamCd : G.slamCd;
+        if (cdT <= 0) {
+          // 지면에서 뒤집어도 바로 내려찍기 — 잠깐 떠올라(비행) 즉시 착지 충격파
+          if (!(G.flying || G.alt >= CFG.AIR_MIN)) { G.flying = true; G.alt = Math.max(G.alt, CFG.AIR_MIN + 0.02); this.emit('jumpFly'); }
+          this.doSlam(wpn);
+        }
+      }
+      hnd._tiltDown = down;
+    }
     if (dt > 0) {
       var nyR = G.hand.ny;
       if (G._prevHandY !== undefined) {
@@ -878,6 +1060,11 @@
     this.addFxRing(nx, ny, 0.02, CFG.SLAM_RADIUS * 0.82, 0.5, 'rgba(255,255,255,', 4);
     this.addFxRing(nx, ny, 0.02, CFG.SLAM_RADIUS * 0.5, 0.36, 'rgba(110,200,255,', 3);
     this.addFxBurst(nx, ny, 26, '#a8ecff');
+    // v4: 파편(shard) · 먼지(dust) · 잔류 전기 아크(arc)
+    this.addFxShard(nx, ny, 8, '#bfe9ff');
+    this.addFxDust(nx, ny + 0.02, 4);
+    this.addFxArc(nx, ny - 0.02, 0.18, '#d9f6ff');
+    this.addFxArc(nx, ny - 0.02, 0.14, '#fff2b8');
     this.addFxFloat(nx, ny - 0.12, '⚡ 충격파!', '#d9f6ff');
 
     // ── 액티브 판정: 충격파 반경 안의 적에게 대폭 데미지 + 넉백 ──
@@ -912,6 +1099,12 @@
       this.addFxRing(mx, my, 0.03, CFG.DUAL_SLAM_RADIUS * 1.15, 0.7, 'rgba(255,238,170,', 9);
       this.addFxRing(mx, my, 0.03, CFG.DUAL_SLAM_RADIUS * 0.8, 0.6, 'rgba(170,240,255,', 6);
       this.addFxBurst(mx, my, 34, '#fff2b8');
+      // v4: 쌍둥이 충격파 — 날아가는 금빛/청백 파편 + 먼지 + 번개 아크
+      this.addFxShard(mx, my, 14, '#ffe9a8');
+      this.addFxShard(mx, my, 8, '#a8ecff');
+      this.addFxDust(mx, my + 0.03, 5);
+      this.addFxArc(mx, my, 0.22, '#fff2b8');
+      this.addFxArc(mx, my, 0.2, '#a8ecff');
       this.addFxFloat(mx, my - 0.14, '💥 쌍둥이 충격파!!', '#fff3bf');
       this.addScore(CFG.DUAL_SLAM_SCORE);
       this.emit('dualSlam', { nx: mx, ny: my, count: G.dualSlamCount });
@@ -921,7 +1114,9 @@
     return hits;
   };
 
-  /* ── 💥 궁극기 「천둥 심판」 ──────────────────────────────── */
+  /* ── 💥 궁극기 「천둥 심판」 ────────────────────────────────
+     v4: 브롤스타즈식 느린 충전 — 액티브 공격 적중 1회당 +3~4, 콤보 보너스 최대 +1, 격파 +2.
+     (빔/던지기 연속 26회 · 내려찍기/저장 발사 연속 21회 → 100% 완충) */
   P.isUltReady = function () {
     var G = this.G;
     return G.ult >= CFG.ULT_MAX && !G.ultCast;
@@ -1040,7 +1235,8 @@
     var camTilt = G.camMode === 1 && hand.palm > 0.03 && hand.tilt !== null && hand.tilt !== undefined;
     if (camTilt) {
       // 손 기울기(손목→중지MCP)에 무기 자루를 맞춘다(위쪽 -y = 손가락 방향), ±0.95rad 제한
-      var ta = clamp(hand.tilt + Math.PI / 2 + (w.type === 'axe' ? -0.05 : 0.05), -0.95, 0.95);
+      // v4: 손을 거꾸로 뒤집으면(머리 아래) 무기도 아래로 기울도록 넓은 한계(±2.35rad) — 기존 ±0.95
+      var ta = clamp(hand.tilt + Math.PI / 2 + (w.type === 'axe' ? -0.05 : 0.05), -2.35, 2.35);
       w.holdAngle = (w.holdAngle === undefined || w.holdAngle === null) ? ta : lerp(w.holdAngle, ta, 1 - Math.exp(-dt * 14));
       baseAngle = w.holdAngle;
     } else {
@@ -1129,6 +1325,18 @@
         w.plantedAge += dt;
         break;
     }
+    // v4: 모션 블러 — 최근 무기 자세 샘플을 링 버퍼에 기록 (렌더가 잔상 궤적을 그린다)
+    if (w.state === 'hidden') {
+      if (w.smear.length) w.smear.length = 0;
+      w.smearT = 0;
+    } else {
+      w.smearT = (w.smearT || 0) + dt;
+      if (w.smearT >= 0.012) {
+        w.smearT = 0;
+        w.smear.unshift({ nx: w.nx, ny: w.ny, angle: w.angle || 0 });
+        if (w.smear.length > CFG.SMEAR_SAMPLES) w.smear.pop();
+      }
+    }
   };
 
   /* ── 적 ─────────────────────────────────────────────────── */
@@ -1166,39 +1374,85 @@
     }
     return r < 0.65 ? 'runner' : 'brute';
   };
+  P.spawnZoneById = function (id) {
+    var Z = CFG.SPAWN_ZONES;
+    for (var i = 0; i < Z.length; i++) if (Z[i].id === id) return Z[i];
+    return Z[0];
+  };
+  // v4: 지금 적이 가장 적은 방향(구역)을 골라 사방에서 번가아 나타난다
+  P.pickSpawnZone = function () {
+    var G = this.G, Z = CFG.SPAWN_ZONES, i;
+    var counts = {};
+    for (i = 0; i < G.enemies.length; i++) { var ez = G.enemies[i].zone; if (ez) counts[ez] = (counts[ez] || 0) + 1; }
+    var minC = 1e9, cand = [];
+    for (i = 0; i < Z.length; i++) {
+      var c = counts[Z[i].id] || 0;
+      if (c < minC) { minC = c; cand = [Z[i]]; }
+      else if (c === minC) cand.push(Z[i]);
+    }
+    return cand[Math.floor(this.rng() * cand.length) % cand.length];
+  };
   P.spawnEnemy = function (type, opt) {
     var G = this.G, r = this.rng;
     opt = opt || {};
     var def = ENEMIES[type] || ENEMIES.runner;
-    var wmult = 1 + 0.14 * (G.wave - 1);
+    // v4: 웨이브 스케일 — 체력 +16%/웨이브, 공격력 +6%/웨이브, 이동·전진 속도 +5%/웨이브
+    var wmult = 1 + CFG.WAVE_HP_MULT * (G.wave - 1);
     var hp = Math.round(def.hp * wmult);
+    var dmg = Math.round(def.dmg * (1 + CFG.WAVE_DMG_MULT * (G.wave - 1)));
+    var smult = 1 + CFG.WAVE_SPD_MULT * (G.wave - 1);
+    var zone = null, nx, ny;
+    if (opt.nx === undefined && opt.ny === undefined) {
+      // v4: 사방 포위 — 정해진 구역이 없으면 가장 한산한 가장자리 구역을 골라 등장
+      zone = opt.zone ? this.spawnZoneById(opt.zone) : this.pickSpawnZone();
+      nx = zone.nx + (r() - 0.5) * 0.06;
+      ny = zone.ny + (r() - 0.5) * 0.04;
+    } else { nx = opt.nx; ny = opt.ny; }
     var e = {
       id: G.nextId++, kind: 'enemy', type: def.type, name: def.name, def: def,
-      nx: opt.nx !== undefined ? clamp(opt.nx, 0.12, 0.88) : 0.18 + r() * 0.64,
-      ny: opt.ny !== undefined ? clamp(opt.ny, 0.24, 0.72) : (def.flying ? def.lineY : 0.34 + r() * 0.08),
-      hp: hp, maxHp: hp, vx: (r() < 0.5 ? -1 : 1) * def.speed, dir: 1,
-      adv: def.adv, lineY: def.lineY, dmg: def.dmg, scale: def.scale, rad: def.rad,
+      nx: clamp(nx, CFG.ENEMY_X_MIN, CFG.ENEMY_X_MAX),
+      ny: clamp(ny, CFG.ENEMY_Y_MIN, CFG.ENEMY_Y_MAX),
+      hp: hp, maxHp: hp, vx: (r() < 0.5 ? -1 : 1) * def.speed * smult, dir: 1,
+      adv: def.adv * smult, lineY: def.lineY, dmg: dmg, scale: def.scale, rad: def.rad,
+      // v4: 사방 포위 — 플레이어(손)를 향한 원형 접근 링(맴돌기 + 공격 반경)
+      ring: def.boss ? CFG.BOSS_RING : (def.flying ? CFG.DRONE_RING : CFG.ATK_RING),
+      zone: zone ? zone.id : null,
       flying: !!def.flying, boss: !!def.boss,
       age: 0, phase: r() * 6.28, atkCd: 1.5, fireCd: def.fireCd ? def.fireCd * (0.6 + r() * 0.5) : 0,
       stun: 0, hitT: 0, kb: 0, dead: false
     };
     e.dir = e.vx < 0 ? -1 : 1;
     G.enemies.push(e);
-    this.emit('enemySpawn', { type: e.type, name: e.name, boss: e.boss });
+    // v4: 가장자리 위협 표시 — 어느 방향에서 오는지 미리 보여 준다(화면 밖 기습 없음)
+    if (zone) {
+      G.threats.push({ nx: e.nx, ny: e.ny, zone: zone.id, type: e.type, boss: !!e.boss, t: 0, life: CFG.THREAT_T, seed: e.id * 37 + 11 });
+      if (G.threats.length > CFG.MAX_THREATS) G.threats.shift();
+      this.addFxDust(e.nx, e.ny + 0.05, e.boss ? 4 : 2);
+    }
+    this.emit('enemySpawn', { type: e.type, name: e.name, boss: e.boss, zone: e.zone || '' });
     if (e.boss) this.emit('bossSpawn', { name: e.name });
     return e;
+  };
+  // v4: 다음 스폰까지 걸리는 시간 — 웨이브가 오를수록 짧아진다(최소 0.7초 × 0.8~1.2)
+  P.spawnDelay = function () {
+    var G = this.G;
+    var base = Math.max(CFG.SPAWN_MIN, CFG.SPAWN_BASE - G.wave * CFG.SPAWN_WAVE_STEP);
+    return base * (0.8 + this.rng() * 0.4);
   };
   P.updateSpawn = function (dt) {
     var G = this.G;
     G.spawnT -= dt;
-    var cap = Math.min(CFG.MAX_ENEMIES, 3 + Math.floor((G.wave - 1) / 2));
+    var cap = Math.min(CFG.MAX_ENEMIES, CFG.ENEMY_CAP_BASE + Math.floor(G.wave / 2));
     if (G.spawnT <= 0 && G.enemies.length < cap) {
       this.spawnEnemy(this.pickEnemyType());
-      G.spawnT = Math.max(1.25, 3.4 - G.wave * 0.2) * (0.8 + this.rng() * 0.4);
+      G.spawnT = this.spawnDelay();
     }
   };
   P.updateEnemies = function (dt) {
     var G = this.G, i, e;
+    // v4: 플레이어 기준점 = 손(가상 손 · AR 실제 손). 적들은 사방에서 이 점을 향해 물려든다.
+    var pnx = clamp(G.hand.nx, CFG.ENEMY_X_MIN, CFG.ENEMY_X_MAX);
+    var pny = clamp(G.hand.ny, CFG.ENEMY_Y_MIN, CFG.ENEMY_Y_MAX);
     for (i = G.enemies.length - 1; i >= 0; i--) {
       e = G.enemies[i];
       e.age += dt;
@@ -1210,36 +1464,52 @@
       }
       if (e.stun > 0) { e.stun -= dt; continue; }
       e.atkCd = Math.max(0, e.atkCd - dt);
+      // ── v4: 360° 사방 포위 이동 — 플레이어 중심 극좌표로 접근 + 링 주변 맴돌기 ──
+      var ox = (e.nx - pnx) * G.W, oy = (e.ny - pny) * G.H;
+      var d = hypot(ox, oy) || 1;
+      var ux = ox / d, uy = oy / d;
+      var ringFrac = e.ring || (e.flying ? CFG.DRONE_RING : CFG.ATK_RING);
+      var ringPx = ringFrac * G.H;
+      var strafePx = Math.abs(e.vx) * G.W;                 // 접선(맴돌기) 속도 px/s
+      var strafeSgn = e.vx < 0 ? -1 : 1;
+      var ang = Math.atan2(oy, ox);
+      var nd = d;
+      if (nd > ringPx && e.adv > 0) nd = Math.max(ringPx, nd - e.adv * G.H * dt);
+      if (strafePx > 0.01) {
+        var dAng = strafeSgn * strafePx * dt / Math.max(nd, ringPx * 0.8, 24);
+        ang += dAng;
+        e.spinAng = (e.spinAng || 0) + dAng;
+      }
+      var tx = pnx * G.W + Math.cos(ang) * nd;
+      var ty = pny * G.H + Math.sin(ang) * nd;
+      e.nx = clamp(tx / G.W, CFG.ENEMY_X_MIN, CFG.ENEMY_X_MAX);
+      e.ny = clamp(ty / G.H, CFG.ENEMY_Y_MIN, CFG.ENEMY_Y_MAX);
+      e.dir = (pnx >= e.nx) ? 1 : -1;                      // 플레이어가 있는 쪽으로 공격 방향
       if (e.flying) {
-        e.nx += e.vx * dt * 0.9;
-        if (e.nx < 0.14) { e.nx = 0.14; e.vx = Math.abs(e.vx); }
-        if (e.nx > 0.86) { e.nx = 0.86; e.vx = -Math.abs(e.vx); }
-        e.dir = e.vx < 0 ? -1 : 1;
-        e.ny = e.lineY + Math.sin(e.age * 2.1 + e.phase) * 0.018;
         e.fireCd -= dt;
         if (e.fireCd <= 0) {
-          e.fireCd = (e.def.fireCd || 2.4) * (0.85 + this.rng() * 0.3);
+          e.fireCd = (e.def.fireCd || 1.85) * (0.85 + this.rng() * 0.3);
           G.shots.push({
             id: G.nextId++, type: 'enemyBolt', nx: e.nx, ny: e.ny + 0.02,
-            tx: clamp(G.hand.nx, 0.15, 0.85), ty: CFG.GROUND_Y - 0.1,
-            t: 0, dur: e.def.shotDur || 0.95, dmg: e.dmg
+            tx: clamp(G.hand.nx, 0.15, 0.85), ty: clamp(G.hand.ny - 0.03, 0.22, 0.76),
+            t: 0, dur: e.def.shotDur || 0.85, dmg: e.dmg
           });
           this.emit('enemyShoot', { type: e.type });
         }
       } else {
-        e.nx += e.vx * dt;
-        if (e.nx < 0.14) { e.nx = 0.14; e.vx = Math.abs(e.vx); }
-        if (e.nx > 0.86) { e.nx = 0.86; e.vx = -Math.abs(e.vx); }
-        e.dir = e.vx < 0 ? -1 : 1;
-        if (e.ny < e.lineY) e.ny += e.adv * dt;
-        else e.ny = e.lineY + Math.sin(e.age * 2.2 + e.phase) * 0.007;
-        if (e.ny >= e.lineY - 0.012 && e.atkCd <= 0) {
-          e.atkCd = e.boss ? 2.4 : 2.2;
+        var ox2 = (e.nx - pnx) * G.W, oy2 = (e.ny - pny) * G.H;
+        var d2 = hypot(ox2, oy2) || 1;
+        if (d2 <= ringPx + 4 && e.atkCd <= 0) {
+          e.atkCd = e.boss ? CFG.BOSS_ATK_CD : CFG.ATK_CD;
           this.emit('enemyAttack', { type: e.type });
           this.addFxSlash(clamp(e.nx + e.dir * 0.05, 0.05, 0.95), e.ny + 0.01, e.dir);
           if (G.alt < CFG.AIR_DODGE) this.hurt(e.dmg, e.type);
           else this.emit('dodged', { type: e.type });
-          e.ny -= 0.03; e.stun = 0.25;
+          // 공격 뒤 한 걸음 물러남 (링 바깥으로 0.03 화면높이)
+          var pu = 0.03 * G.H;
+          e.nx = clamp(e.nx + (ox2 / d2) * pu / G.W, CFG.ENEMY_X_MIN, CFG.ENEMY_X_MAX);
+          e.ny = clamp(e.ny + (oy2 / d2) * pu / G.H, CFG.ENEMY_Y_MIN, CFG.ENEMY_Y_MAX);
+          e.stun = 0.25;
         }
       }
     }
@@ -1297,17 +1567,20 @@
     this.addScore((def.score || 100) + G.wave * 20);
     this.addFxBurst(e.nx, e.ny, e.boss ? 34 : 16, e.boss ? '#d59aff' : '#9fe8ff');
     this.addFxRing(e.nx, e.ny, 0.02, e.boss ? 0.3 : 0.18, 0.5, 'rgba(180,235,255,', e.boss ? 6 : 4);
+    this.addFxShard(e.nx, e.ny, e.boss ? 10 : 5, e.boss ? '#d59aff' : '#9fe8ff');
+    this.addFxDust(e.nx, e.ny + 0.03, 2);
+    this.addFxArc(e.nx, e.ny, 0.16, '#bfeeff');
     G.shake = Math.max(G.shake, e.boss ? 0.6 : 0.3);
     this.emit('enemyDown', { type: e.type, name: e.name, boss: e.boss });
     for (var i = G.enemies.length - 1; i >= 0; i--) if (G.enemies[i] === e) G.enemies.splice(i, 1);
     if (G.kills % CFG.WAVE_KILLS === 0) {
       G.wave++;
       this.addScore(150);
-      G.hp = Math.min(CFG.HP_MAX, G.hp + 8);
+      G.hp = Math.min(CFG.HP_MAX, G.hp + CFG.WAVE_HEAL);
       this.emit('wave', { wave: G.wave });
       if (G.wave % CFG.BOSS_EVERY === 0) {
         G.enemies.length = 0;
-        this.spawnEnemy('boss', { nx: 0.5, ny: 0.30 });
+        this.spawnEnemy('boss', { zone: 'top' });
       }
     }
   };
@@ -1339,10 +1612,11 @@
   /* ── 공유 문구 ─────────────────────────────────────────── */
   P.buildShareText = function () {
     var G = this.G;
-    return '⚡ 미디어파이프 썬더 해머 AR ⚡\n' +
+    return '⚡ 썬더 해머 AR ⚡\n' +
       '점수 ' + G.score + '점 · 웨이브 ' + G.wave + ' · 격파 ' + G.kills + ' · 최고 콤보 ' + G.bestCombo + '!\n' +
       '🤏 레고손으로 썬더 해머를 부르고 ✊ 잡고 👉 번개! 🚀 날아서 ⚡ 내려찍기 충격파! 💥 궁극기 천둥 심판!\n' +
-      '🤝 양손 쌍수: 왼손 스톰 액스 · 오른손 썬더 해머! ⚡ 하늘 번개 저장 → 🔥 발사 · 🌀 회전 비행!';
+      '🤝 양손 쌍수: 왼손 스톰 액스 · 오른손 썬더 해머! ⚡ 하늘 번개 저장 → 🔥 발사 · 🌀 회전 비행!' +
+      ' 🎤 레고손에서 "스톰" → 스톰 액스 · "묠" → 썬더 해머 소환!';
   };
 
   /* ── 현재 손 제스처 상태 뱃지 ────────────────────────────── */
@@ -1396,8 +1670,8 @@
     return { phase: phase, air: air, hammer: hm.state, text: text };
   };
 
-  /* ── FX ────────────────────────────────────────────────── */
-  P.addFx = function (f) { this.G.fx.push(f); if (this.G.fx.length > 180) this.G.fx.shift(); };
+  /* ── FX (v4: 파티클 상한을 CFG.MAX_FX 로 제한 — Android 경량 유지) ────────── */
+  P.addFx = function (f) { this.G.fx.push(f); if (this.G.fx.length > CFG.MAX_FX) this.G.fx.shift(); };
   P.addFxRing = function (nx, ny, r0, r1, life, color, width, delay) { this.addFx({ type: 'ring', nx: nx, ny: ny, r0: r0, r1: r1, life: life, t: 0, color: color || 'rgba(160,232,255,', width: width || 3, delay: delay || 0 }); };
   P.addFxFloat = function (nx, ny, text, color) { this.addFx({ type: 'float', nx: nx, ny: ny, text: text, color: color || '#fff', life: 0.9, t: 0 }); };
   P.addFxBolt = function (nx, ny, nx2, ny2, life, width) { this.addFx({ type: 'bolt', nx: nx, ny: ny, nx2: nx2, ny2: ny2, life: life, t: 0, width: width || 2 }); };
@@ -1408,6 +1682,30 @@
       this.addFx({ type: 'spark', nx: nx, ny: ny, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8 - 0.1, life: 0.32 + this.rng() * 0.42, t: 0, color: color || '#ffe0a0', size: 1.6 + this.rng() * 2.6 });
     }
   };
+  // v4: 반짝이는 부서진 파편(shard) · 짧은 전기 아크(arc) · 먼지 연기(dust)
+  P.addFxShard = function (nx, ny, n, color) {
+    for (var i = 0; i < n; i++) {
+      var a = this.rng() * 6.283, sp = 0.22 + this.rng() * 0.52;
+      this.addFx({ type: 'shard', nx: nx, ny: ny, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8 - 0.28, rot: this.rng() * 6.28, vr: (this.rng() - 0.5) * 18, life: 0.4 + this.rng() * 0.32, t: 0, color: color || '#bfe9ff', size: 2.2 + this.rng() * 2.4 });
+    }
+  };
+  P.addFxArc = function (nx, ny, life, color) {
+    var a = this.rng() * 6.283, r = 0.05 + this.rng() * 0.075;
+    this.addFx({ type: 'arc', nx: nx, ny: ny, nx2: nx + Math.cos(a) * r * 0.62, ny2: ny + Math.sin(a) * r, life: life || 0.16, t: 0, seed: Math.floor(this.rng() * 99999), color: color || '#a9e8ff' });
+  };
+  P.addFxDust = function (nx, ny, n, color) {
+    for (var i = 0; i < n; i++) {
+      var a = this.rng() * 6.283, sp = 0.04 + this.rng() * 0.1;
+      this.addFx({ type: 'dust', nx: nx + (this.rng() - 0.5) * 0.06, ny: ny, vx: Math.cos(a) * sp, vy: -Math.abs(Math.sin(a)) * sp * 0.8, r: 0.028 + this.rng() * 0.028, life: 0.38 + this.rng() * 0.26, t: 0, color: color || 'rgba(186,206,220,' });
+    }
+  };
+  // v4: 번개 빔 잔광(모션 블러) — 빔이 사라진 뒤에도 잠시 여운을 남긴다
+  P.addBeamGlow = function (b) {
+    var G = this.G;
+    if (!b) return;
+    G.beamGlows.push({ nx: b.nx, ny: b.ny, dx: b.dx, dy: b.dy, len: b.len, kind: b.kind, q: b.q || 0, t: 0, life: CFG.BEAM_GLOW_T + (b.kind === 'charged' ? 0.12 * (b.q || 0) : 0) });
+    if (G.beamGlows.length > CFG.BEAM_GLOW_MAX) G.beamGlows.shift();
+  };
   P.updateFx = function (dt) {
     var G = this.G;
     for (var i = G.fx.length - 1; i >= 0; i--) {
@@ -1416,7 +1714,19 @@
       if (f.t >= f.life + (f.delay || 0)) { G.fx.splice(i, 1); continue; }
       if (f.type === 'spark') {
         f.nx += f.vx * dt; f.ny += f.vy * dt; f.vy += 0.6 * dt;
+      } else if (f.type === 'shard') {
+        f.nx += f.vx * dt; f.ny += f.vy * dt; f.vy += 1.15 * dt; f.rot += f.vr * dt;
+      } else if (f.type === 'dust') {
+        f.nx += f.vx * dt; f.ny += f.vy * dt; f.vx *= Math.pow(0.15, dt); f.vy *= Math.pow(0.2, dt);
       }
+    }
+    for (var th = G.threats.length - 1; th >= 0; th--) {
+      G.threats[th].t += dt;
+      if (G.threats[th].t >= G.threats[th].life) G.threats.splice(th, 1);
+    }
+    for (var bg = G.beamGlows.length - 1; bg >= 0; bg--) {
+      G.beamGlows[bg].t += dt;
+      if (G.beamGlows[bg].t >= G.beamGlows[bg].life) G.beamGlows.splice(bg, 1);
     }
     for (var c = G.cracks.length - 1; c >= 0; c--) {
       G.cracks[c].age += dt;
@@ -1454,6 +1764,7 @@
     G.poseSlamT = Math.max(0, G.poseSlamT - dt);
     G.poseFireT = Math.max(0, G.poseFireT - dt);
     G.dualSlamT = Math.max(0, G.dualSlamT - dt);
+    G.legoReadyT = Math.max(0, (G.legoReadyT || 0) - dt);
     // 번개 빔 수명 (동시 발사 목록 + legacy 단일 빔)
     if (G.beams && G.beams.length) {
       for (i = G.beams.length - 1; i >= 0; i--) {
@@ -1495,7 +1806,7 @@
       this.updateEnemies(dt);
       this.fixShots();
       this.updateShots(dt);
-      if (G.t - G.lastHurt > 6) G.hp = Math.min(CFG.HP_MAX, G.hp + 2.5 * dt);
+      if (G.t - G.lastHurt > CFG.REGEN_DELAY) G.hp = Math.min(CFG.HP_MAX, G.hp + CFG.REGEN_RATE * dt);
     }
     if (!frozen) {
       for (i = 0; i < G.weapons.length; i++) this.updateWeapon(G.weapons[i], dt);

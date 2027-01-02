@@ -1,5 +1,5 @@
 /* ============================================================================
-   ar-camera.js — 웹 단독(HTTPS) AR 빌드 전용 카메라 + 양손 인식 어댑터 (MPTH v3)
+   ar-camera.js — 웹 단독(HTTPS) AR 빌드 전용 카메라 + 양손 인식 어댑터 (MPTH v4)
    - 실제 카메라(getUserMedia) 영상을 캔버스 뒤에 깔고, MediaPipe Tasks Vision
      HandLandmarker(0.10.14)로 양손(최대 2손, numHands: 2)의 21개 관절을 실시간 추적해
      화면 위에 뼈대·관절 마커를 그린다.
@@ -24,6 +24,13 @@
    - v3 카메라 아키텍처: 후면 비반전 / 전면 scaleX(-1) + 뼈대 반전 일치 ·
      GPU→CPU 자동 폴백 · camBusy 중복 클릭 가드 · playsInline/muted/autoplay ·
      오류 메시지 표시 · #arDock z-index 45 · 시작 화면 📷 AR 카메라로 바로 시작.
+   - ── v4 추가: 거울(미러) 기본값 · 카메라 전환 · 거울 토글 ─────────────────────
+       · 데스크톱/맥북 웹캠은 getSettings().facingMode 가 비어 있다 → facingMode !== 'environment'
+         이면 기본 거울 모드(mirror = true)로 좌우 반전한다. 후면(environment) 카메라만 비반전.
+       · 🔄 카메라 전환: 전면(user) ↔ 후면(environment) 스트림을 audio:false 로 다시 열어 교체.
+         카메라가 하나뿐인 기기에서는 새 스트림을 정리하고 기존 화면을 그대로 둔 채 짧은 토스트.
+       · 🪞 좌우 반전(거울 ON/OFF): 수동 토글 — 표시 좌표·뼈대·손 기울기만 반전하고
+         physicalHandFromLabel(왼손=스톰 액스 · 오른손=썬더 해머)은 미러와 무관하게 유지된다.
    - 미니앱(오프라인)에는 이 파일이 포함되지 않는다 (getUserMedia 없음).
    ========================================================================== */
 (function () {
@@ -76,6 +83,8 @@
     lastError: null, lastStatus: '',
     lastGesture: '', lastPose: '', hasHand: false, handCount: 0,
     loopStarted: false, mirrored: false, showSkeleton: true, lastLm: null, lastPalm: null,
+    // v4: 거울 — 자동값(autoMirror) + 사용자 수동 토글(mirrorOverride: null|true|false) · 현재 facing('user'|'environment'|'')
+    autoMirror: true, mirrorOverride: null, facing: '',
     perHand: { left: newHandState(), right: newHandState() },
     lastFrameT: 0
   };
@@ -100,6 +109,10 @@
       '#arCamBtn[disabled]{opacity:.55;}' +
       '#arSkelBtn{min-height:38px;padding:0 12px;border-radius:99px;border:1px solid rgba(127,232,255,.45);background:rgba(8,18,28,.8);color:#bff2ff;font-weight:700;font-size:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}' +
       '#arSkelBtn.is-off{opacity:.55;}' +
+      // v4: 🔄 카메라 전환 · 🪞 좌우 반전(거울) 버튼
+      '#arFlipBtn,#arMirrorBtn{min-height:44px;padding:0 12px;border-radius:99px;border:1px solid rgba(150,220,255,.45);background:rgba(8,18,28,.82);color:#eaf6ff;font-weight:700;font-size:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 12px rgba(0,0,0,.35);}' +
+      '#arMirrorBtn.is-on{background:linear-gradient(180deg,#2f8fb0,#1b5a7a);border-color:#9fe0ff;color:#eafcff;}' +
+      '#arFlipBtn[disabled],#arMirrorBtn[disabled]{opacity:.55;}' +
       '#arStatus{max-width:168px;padding:4px 9px;border-radius:12px;background:rgba(8,18,28,.78);border:1px solid rgba(150,220,255,.25);color:#c4d8e6;font-size:10px;line-height:1.35;text-align:right;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}' +
       // 상태 뱃지(bottom 258px) 위에 뜨도록 300px (겹침 없음)
       '#arGesture{position:fixed;left:50%;bottom:calc(300px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:45;padding:7px 16px;border-radius:99px;background:rgba(8,18,28,.86);border:1px solid rgba(130,220,255,.8);color:#d9f4ff;font-weight:800;font-size:15px;opacity:0;transition:opacity .22s;pointer-events:none;white-space:nowrap;font-family:Jua,Pretendard,sans-serif;}' +
@@ -141,6 +154,8 @@
     dock.id = 'arDock';
     dock.hidden = true;
     dock.innerHTML = '<button id="arCamBtn" type="button" aria-label="카메라 켜기">📷 카메라 AR</button>' +
+      '<button id="arFlipBtn" type="button" aria-label="전면/후면 카메라 전환">🔄 카메라 전환</button>' +
+      '<button id="arMirrorBtn" type="button" aria-label="좌우 반전(거울 모드) 토글" aria-pressed="true">🪞 좌우 반전 · 거울 ON</button>' +
       '<button id="arSkelBtn" type="button" aria-label="손 뼈대 표시 토글">✋ 손 뼈대 ON</button>' +
       '<div id="arStatus">📷 카메라를 켜면 실제 손 위에 썬더 해머(오른손)·스톰 액스(왼손)가 나타나요!</div>';
     document.body.appendChild(dock);
@@ -152,12 +167,16 @@
 
     el.btn = document.getElementById('arCamBtn');
     el.skelBtn = document.getElementById('arSkelBtn');
+    el.flipBtn = document.getElementById('arFlipBtn');
+    el.mirrorBtn = document.getElementById('arMirrorBtn');
     el.status = document.getElementById('arStatus');
     el.gesture = document.getElementById('arGesture');
     el.btn.addEventListener('click', function () {
       if (S.camBusy) return;
       if (S.camOn) disableCamera(); else enableCamera();
     });
+    if (el.flipBtn) el.flipBtn.addEventListener('click', function () { flipCamera(); });
+    if (el.mirrorBtn) el.mirrorBtn.addEventListener('click', function () { toggleMirror(); });
     if (el.skelBtn) el.skelBtn.addEventListener('click', function () {
       S.showSkeleton = !S.showSkeleton;
       el.skelBtn.textContent = '✋ 손 뼈대 ' + (S.showSkeleton ? 'ON' : 'OFF');
@@ -221,6 +240,43 @@
     if (a && a.gesture) { try { a.gesture(name, opt || null, hand || undefined); } catch (e) {} }
   }
 
+  /* ------------------------------ v4: 거울 · 카메라 판정 ------------------------------ */
+  // facingMode/라벨 → { mode, mirror }. facingMode !== 'environment' 이면 기본 거울(mirror=true) —
+  // 맥북·데스크톱 웹캠은 facingMode 가 비어 있어도 거울처럼 좌우 반전된다. 후면(environment)만 비반전.
+  function facingInfo(settings, label) {
+    settings = settings || {}; label = label || '';
+    var fm = settings.facingMode;
+    var mode = '';
+    if (fm === 'user' || fm === 'front') mode = 'user';
+    else if (fm === 'environment') mode = 'environment';
+    else if (/front|user|전면/i.test(label)) mode = 'user';
+    else if (/back|rear|environment|후면/i.test(label)) mode = 'environment';
+    var mirror = (mode === 'environment') ? false : true;
+    return { mode: mode, mirror: mirror };
+  }
+  function applyMirrorClass() {
+    // CSS 클래스명 ar-camera-user 는 '지금 화면을 좌우 반전(거울) 중'이라는 뜻으로 쓴다.
+    if (S.mirrored) document.body.classList.add('ar-camera-user');
+    else document.body.classList.remove('ar-camera-user');
+  }
+  function updateMirrorBtn() {
+    if (!el.mirrorBtn) return;
+    el.mirrorBtn.textContent = '🪞 좌우 반전 · 거울 ' + (S.mirrored ? 'ON' : 'OFF');
+    el.mirrorBtn.classList.toggle('is-on', !!S.mirrored);
+    el.mirrorBtn.setAttribute('aria-pressed', S.mirrored ? 'true' : 'false');
+  }
+  // 수동 거울 토글 — 화면 표시 좌표·뼈대·손 기울기만 반전. 물리적 손(handedness)은 그대로.
+  function toggleMirror() {
+    S.mirrorOverride = !S.mirrored;
+    S.mirrored = S.mirrorOverride;
+    applyMirrorClass();
+    updateMirrorBtn();
+    clearHandCanvas();
+    flashGesture('🪞 좌우 반전(거울) ' + (S.mirrored ? 'ON' : 'OFF'));
+    if (S.camOn) setStatus('🪞 좌우 반전(거울) ' + (S.mirrored ? 'ON' : 'OFF') + ' — 손은 실제 손 그대로(왼손 스톰 액스 · 오른손 썬더 해머)!');
+    return S.mirrored;
+  }
+
   /* ------------------------------ 카메라 ------------------------------ */
   function startWithCamera() {
     showDock();
@@ -241,7 +297,7 @@
         return;
       }
       setStatus('카메라 권한을 요청하는 중…');
-      var stream = null, facingUser = false;
+      var stream = null;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       } catch (e1) {
@@ -271,10 +327,12 @@
         var track = stream.getVideoTracks && stream.getVideoTracks()[0];
         var settings = (track && track.getSettings) ? (track.getSettings() || {}) : {};
         var label = (track && track.label) || '';
-        facingUser = (settings.facingMode === 'user' || settings.facingMode === 'front' || /front|user|전면/i.test(label));
-        if (facingUser) document.body.classList.add('ar-camera-user');
-        else document.body.classList.remove('ar-camera-user');
-        S.mirrored = !!facingUser;
+        // v4: 데스크톱/맥북 웹캠(facingMode undefined)도 거울 모드로! — facingMode !== 'environment' → mirror=true
+        var finfo = facingInfo(settings, label);
+        S.facing = finfo.mode; S.autoMirror = finfo.mirror; S.mirrorOverride = null;
+        S.mirrored = !!finfo.mirror;
+        applyMirrorClass();
+        updateMirrorBtn();
       } catch (e3) {
         var nm3 = (e3 && e3.name) ? e3.name : '오류';
         var msg3 = (e3 && e3.message) ? e3.message : String(e3 || '');
@@ -307,6 +365,69 @@
     S.stream = null;
   }
 
+  // v4: 🔄 카메라 전환 (전면 ↔ 후면) — audio:false 로 반대 방향 스트림을 다시 열어 교체.
+  //  카메라가 하나뿐인 기기(데스크톱 웹캠 등)면 같은 카메라가 다시 잡히므로 → 새 스트림 정리 +
+  //  기존 화면 유지 + 짧은 토스트. (기존 스트림은 새 스트림이 확인되기 전까지 끊지 않는다)
+  async function flipCamera() {
+    if (S.camBusy) return false;
+    if (!S.camOn) { toastMsg('📷 먼저 카메라를 켜 주세요', 'warn'); return false; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toastMsg('🔄 이 환경에서는 카메라를 전환할 수 없어요', 'warn'); return false; }
+    S.camBusy = true;
+    if (el.btn) el.btn.disabled = true;
+    if (el.flipBtn) el.flipBtn.disabled = true;
+    var want = (S.facing === 'user') ? 'environment' : 'user';
+    try {
+      var stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: want }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      } catch (e1) {
+        stream = null;
+      }
+      if (!stream) {
+        toastMsg('🔄 ' + (want === 'user' ? '전면' : '후면') + ' 카메라를 열 수 없어요 — 지금 화면 유지', 'warn');
+        return false;
+      }
+      var track = stream.getVideoTracks && stream.getVideoTracks()[0];
+      var settings = (track && track.getSettings) ? (track.getSettings() || {}) : {};
+      var label = (track && track.label) || '';
+      var info = facingInfo(settings, label);
+      var curTrack = (S.stream && S.stream.getVideoTracks) ? S.stream.getVideoTracks()[0] : null;
+      var curSet = (curTrack && curTrack.getSettings) ? (curTrack.getSettings() || {}) : {};
+      var curId = curSet.deviceId || (curTrack && curTrack.label) || '';
+      var newId = settings.deviceId || label || '';
+      // 같은 카메라뿐인 기기 → 기존 화면 유지
+      if ((curId && newId && curId === newId) || (info.mode === S.facing && info.mode !== '')) {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        toastMsg('🔄 이 기기에는 다른 카메라가 없어요 — 지금 화면 유지', 'warn');
+        if (S.camOn) setStatus((S.facing === 'user' ? '전면' : (S.facing === 'environment' ? '후면' : '현재')) + ' 카메라만 사용할 수 있어요 — 지금 화면을 유지합니다.');
+        return false;
+      }
+      // 새 스트림 확인 → 교체
+      var oldStream = S.stream;
+      S.stream = stream;
+      el.video.srcObject = stream;
+      await el.video.play();
+      if (oldStream) { try { oldStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
+      S.facing = info.mode; S.autoMirror = info.mirror; S.mirrorOverride = null;
+      S.mirrored = !!info.mirror;
+      applyMirrorClass();
+      updateMirrorBtn();
+      resetHandTracking();
+      S.lastVideoTime = -1;
+      clearHandCanvas();
+      flashGesture('🔄 ' + (S.facing === 'user' ? '전면' : '후면') + ' 카메라로 전환!');
+      if (S.handsReady) setHandsReadyStatus(); else setStatus('카메라를 전환했어요 — 손 인식 모델 준비 중…');
+      return true;
+    } catch (e) {
+      toastMsg('🔄 카메라 전환에 실패했어요 — 지금 화면 유지', 'warn');
+      return false;
+    } finally {
+      S.camBusy = false;
+      if (el.btn) el.btn.disabled = false;
+      if (el.flipBtn) el.flipBtn.disabled = false;
+    }
+  }
+
   function resetHandTracking() {
     S.lastGesture = ''; S.lastPose = ''; S.hasHand = false; S.handCount = 0;
     S.lastLm = null; S.lastPalm = null;
@@ -323,7 +444,7 @@
     document.body.classList.remove('ar-camera-user');
     var rootEl = document.documentElement;
     if (rootEl && rootEl.classList) rootEl.classList.remove('ar-camera-on');
-    S.mirrored = false;
+    S.mirrored = false; S.facing = ''; S.mirrorOverride = null;
     if (el.video) { try { el.video.srcObject = null; } catch (e) {} }
     if (el.btn) { el.btn.textContent = '📷 카메라 AR'; el.btn.classList.remove('is-on'); }
     clearHandCanvas();
@@ -341,7 +462,7 @@
   function setHandsReadyStatus() {
     if (!S.camOn) return;
     var tag = S.delegate === 'CPU' ? ' (CPU 모드)' : '';
-    setStatus('✋ 양손을 카메라에 보여주세요' + tag + ' — 오른손 썬더 해머 · 왼손 스톰 액스! 손을 위로⚡저장 · 내밀어👉발사 · 원🌀회전 · 아래로⚡내려찍기 · 100%면 💥천둥 심판!');
+    setStatus('✋ 양손을 카메라에 보여주세요' + tag + ' — 오른손 썬더 해머 · 왼손 스톰 액스! 손을 위로⚡저장 · 내밀어👉발사 · 원🌀회전 · 망치 뒤집어⚡내려찍기 · 100%면 💥천둥 심판!');
   }
 
   function createLandmarker(vision, fileset, delegate) {
@@ -687,6 +808,11 @@
     toggleCamera: function () { if (S.camOn) disableCamera(); else enableCamera(); },
     enableCamera: enableCamera,
     disableCamera: disableCamera,
+    // v4: 거울 · 카메라 전환
+    facingInfo: facingInfo,
+    flipCamera: flipCamera,
+    toggleMirror: toggleMirror,
+    setMirror: function (v) { S.mirrorOverride = !!v; S.mirrored = !!v; applyMirrorClass(); updateMirrorBtn(); clearHandCanvas(); return S.mirrored; },
     startWithCamera: startWithCamera,
     classifyLandmarks: classify,
     drawSkeleton: drawSkeleton,

@@ -1,5 +1,5 @@
 /* ============================================================================
-   미디어파이프 썬더 해머 AR — 캔버스 렌더러
+   썬더 해머 AR — 캔버스 렌더러
    - 카메라 AR 모드(arBackdrop→1)에서는 매 프레임 clearRect 후 배경(하늘/땅)을
      건너뛰어 라이브 카메라 영상이 해머·번개·악당 뒤로 그대로 비친다.
    - 오프라인(미니앱)에서는 밤 폭풍 초원 배경 + 구름 패럴랙스(비행 고도) 직접 그림.
@@ -79,6 +79,11 @@
       drawFn = function (c, x0, y0) { A.drawGrass(c, x0, y0, gs, p.seed); };
     }
     var spr = getSprite(key, w, h, ax, ay, dpr, drawFn);
+    // v4: 부드러운 접지 그림자 (사전 베이크 스프라이트 · 오프라인 숲에서만 · 카메라 AR 배경은 건드리지 않음)
+    if (A.drawSoftShadow && G.arBackdrop < 0.5) {
+      var shw = p.size * H * (p.type === 'pine' ? 0.5 : (p.type === 'boulder' ? 1.0 : 0.85));
+      A.drawSoftShadow(ctx, x, baseY + (p.type === 'pine' ? 2 : 1), shw, shw * 0.24, p.type === 'pine' ? 0.42 : 0.55);
+    }
     if (spr) ctx.drawImage(spr.canvas, x - ax, baseY - ay, w, h);
     else drawFn(ctx, x, baseY);
   }
@@ -121,6 +126,28 @@
       // v3: 실측 손맞춤 크기 (AR 카메라는 손바닥 실측, 오프라인은 기본 비율) + 비행 고도에 따른 원근 확대
       var sc = (hm.fit && hm.fit.scale) || weaponDefaultScale(G, hm);
       sc *= 1 + 0.10 * clamp(G.alt || 0, 0, 1);
+      // v4: 모션 블러 — 빠르게 휘두르거나 돌린 무기의 잔상 스미어 궤적 (머리 + 그립 두 줄기)
+      if (hm.smear && hm.smear.length > 1) {
+        var sm = hm.smear, mvTotal = 0;
+        for (var si = 1; si < sm.length; si++) mvTotal += Math.abs(sm[si].nx - sm[si - 1].nx) * W + Math.abs(sm[si].ny - sm[si - 1].ny) * H;
+        if (mvTotal > 5) {
+          for (var pass = 0; pass < 2; pass++) {
+            var offR = pass === 0 ? (hm.type === 'axe' ? 46 : 44) * sc : 0;
+            ctx.save();
+            ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            for (var sj = 0; sj < sm.length - 1; sj++) {
+              var s0 = sm[sj], s1 = sm[sj + 1];
+              var ax = s0.nx * W + Math.sin(s0.angle) * offR, ay = s0.ny * H - Math.cos(s0.angle) * offR;
+              var bx = s1.nx * W + Math.sin(s1.angle) * offR, by = s1.ny * H - Math.cos(s1.angle) * offR;
+              var al = (1 - sj / sm.length) * (pass === 0 ? 0.42 : 0.22);
+              ctx.strokeStyle = hm.type === 'axe' ? 'rgba(150,250,235,' + al.toFixed(2) + ')' : 'rgba(160,228,255,' + al.toFixed(2) + ')';
+              ctx.lineWidth = (pass === 0 ? 13 : 7) * (1 - sj / sm.length) + 1.5;
+              ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+      }
       // 궤적 번개(소환/투척)
       if (hm.trail && hm.trail.length > 1) {
         var pts = [];
@@ -174,6 +201,31 @@
       }
       if (hm.type === 'axe') A.drawStormAxe(ctx, x, y, hm.angle, sc, { glow: glow, t: t });
       else A.drawHammer(ctx, x, y, hm.angle, sc, { glow: glow, t: t });
+    }
+  }
+
+  /* ── v4: 번개 빔 잔광(모션 블러) — 빔이 사라진 뒤 남는 여운 ─────────── */
+  function drawBeamGlowLayer(ctx, G, W, H) {
+    var gl = G.beamGlows;
+    if (!gl || !gl.length) return;
+    for (var i = 0; i < gl.length; i++) {
+      var b = gl[i];
+      var k = clamp(b.t / b.life, 0, 1);
+      var a = Math.pow(1 - k, 1.6);
+      var ox = b.nx * W, oy = b.ny * H;
+      var ex = ox + b.dx * b.len * H, ey = oy + b.dy * b.len * H;
+      var charged = b.kind === 'charged';
+      var q = charged ? clamp(b.q || 0, 0, 1) : 0;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = charged ? 'rgba(255,236,160,0.30)' : 'rgba(120,200,255,0.26)';
+      ctx.lineWidth = (charged ? 26 + 22 * q : 20) * (1 - k * 0.5);
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.strokeStyle = 'rgba(215,246,255,0.34)';
+      ctx.lineWidth = (charged ? 10 + 12 * q : 8) * (1 - k * 0.4);
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -232,6 +284,45 @@
       ctx.globalAlpha = (1 - k) * 0.85;
       ctx.strokeStyle = 'rgba(225,248,255,0.9)'; ctx.lineWidth = 3 * (1 - k * 0.5);
       ctx.beginPath(); ctx.ellipse(x, y, r * 1.05, r * 0.5, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /* ── v4: 가장자리 위협 표시 (사방 스폰 예고 — 화면 밖 기습 없음) ──────────
+     사방 가장자리에서 적이 나타나는 순간, 그 지점에 크리스프 셰브론(잉크 외곽+네온)과
+     펄스 링을 그려 어느 방향에서 오는지 미리 보여 준다. */
+  function drawThreatLayer(ctx, G, W, H) {
+    if (!G.threats || !G.threats.length) return;
+    for (var i = 0; i < G.threats.length; i++) {
+      var th = G.threats[i];
+      var k = clamp(th.t / th.life, 0, 1);
+      var a = k < 0.14 ? (k / 0.14) : (k > 0.7 ? (1 - (k - 0.7) / 0.3) : 1);
+      var x = th.nx * W, y = th.ny * H;
+      var dx = (G.hand.nx - th.nx) * W, dy = (G.hand.ny - th.ny) * H;
+      if (Math.abs(dx) + Math.abs(dy) < 1) continue;
+      var ang = Math.atan2(dy, dx);
+      var pulse = 0.72 + 0.28 * Math.sin(G.t * 16 + th.seed * 0.7);
+      var col = th.boss ? 'rgba(255,214,120,' : 'rgba(120,235,255,';
+      var col2 = th.boss ? 'rgba(196,130,255,' : 'rgba(255,120,110,';
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.globalAlpha = clamp(a * pulse, 0, 1);
+      // 위협 지점 펄스 링 (잉크 외곽 + 네온 링)
+      ctx.strokeStyle = 'rgba(4,8,14,0.85)'; ctx.lineWidth = 6.4;
+      ctx.beginPath(); ctx.arc(0, 0, 21 + 5 * pulse, 0, TAU()); ctx.stroke();
+      ctx.strokeStyle = col + '0.95)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, 21 + 5 * pulse, 0, TAU()); ctx.stroke();
+      // 플레이어 쪽으로 파고드는 셰브론 3겹
+      ctx.rotate(ang);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (var c = 0; c < 3; c++) {
+        var off = 8 + c * 9 + ((G.t * 46 + c * 7) % 12);
+        var cs = 11 - c * 2.2;
+        ctx.beginPath();
+        ctx.moveTo(off - cs * 0.5, -cs); ctx.lineTo(off + cs * 0.55, 0); ctx.lineTo(off - cs * 0.5, cs);
+        ctx.strokeStyle = 'rgba(4,8,14,0.9)'; ctx.lineWidth = 7; ctx.stroke();
+        ctx.strokeStyle = (c % 2 ? col2 : col) + '0.95)'; ctx.lineWidth = 3.2; ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -358,6 +449,31 @@
         ctx.save(); ctx.globalAlpha = 1 - k;
         ctx.fillStyle = f.color;
         ctx.beginPath(); ctx.arc(x, y, f.size * (1 - k * 0.6), 0, TAU()); ctx.fill();
+        ctx.restore();
+      } else if (f.type === 'shard') {
+        // v4: 날아가는 부서진 파편 (잉크 외곽선 + 컬러)
+        ctx.save();
+        ctx.globalAlpha = clamp(1 - k * k, 0, 1);
+        ctx.translate(x, y); ctx.rotate(f.rot || 0);
+        var sz = f.size * (1 - k * 0.35);
+        ctx.beginPath();
+        ctx.moveTo(-sz, -sz * 0.5); ctx.lineTo(sz * 0.9, -sz * 0.15); ctx.lineTo(sz * 0.2, sz * 0.75); ctx.lineTo(-sz * 0.7, sz * 0.45);
+        ctx.closePath();
+        ctx.fillStyle = f.color; ctx.fill();
+        ctx.strokeStyle = 'rgba(4,8,14,0.8)'; ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.restore();
+      } else if (f.type === 'arc') {
+        // v4: 짧은 잔류 전기 아크
+        ctx.save();
+        ctx.globalAlpha = clamp(1 - k, 0, 1);
+        A.drawLightning(ctx, x, y, f.nx2 * W, f.ny2 * H, f.seed + Math.floor(G.t * 36) * 5, { width: 2.1, glow: 0.75, branches: 1, color: f.color || '#a9e8ff' });
+        ctx.restore();
+      } else if (f.type === 'dust') {
+        // v4: 은은한 먼지 연기
+        ctx.save();
+        ctx.globalAlpha = (1 - k) * 0.5;
+        ctx.fillStyle = f.color + (0.75 * (1 - k)).toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(x, y, f.r * H * (0.7 + k * 1.1), 0, TAU()); ctx.fill();
         ctx.restore();
       }
     }
@@ -631,8 +747,10 @@
 
     drawEnemies(ctx, G, W, H, offY);
     drawEnemyShots(ctx, G, W, H, offY);
+    drawThreatLayer(ctx, G, W, H);
     drawShockwaves(ctx, G, W, H);
     drawWeaponLayer(ctx, G, W, H);
+    drawBeamGlowLayer(ctx, G, W, H);
     drawBeamLayer(ctx, G, W, H);
     drawFxLayer(ctx, G, W, H);
     drawSpinVortex(ctx, G, W, H);
@@ -669,6 +787,15 @@
       ctx.fillStyle = gb; ctx.fillRect(0, H - 170, W, 170);
       ctx.restore();
     } else {
+      // v4: 오프라인 전용 컬러 그레이드(쿨 섀도 → 웜 하이라이트) — 카메라 AR 모드에서는 그리지 않는다
+      ctx.save();
+      var cg = ctx.createLinearGradient(0, 0, 0, H);
+      cg.addColorStop(0, 'rgba(44,116,196,0.10)');
+      cg.addColorStop(0.45, 'rgba(20,60,120,0)');
+      cg.addColorStop(0.8, 'rgba(255,168,88,0.05)');
+      cg.addColorStop(1, 'rgba(8,18,36,0.14)');
+      ctx.fillStyle = cg; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
       ctx.save();
       var gv = ctx.createRadialGradient(W / 2, H * 0.46, Math.min(W, H) * 0.34, W / 2, H * 0.5, Math.max(W, H) * 0.75);
       gv.addColorStop(0, 'rgba(0,0,0,0)'); gv.addColorStop(1, 'rgba(0,0,0,0.45)');

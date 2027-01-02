@@ -1,5 +1,5 @@
 /* ============================================================================
-   미디어파이프 썬더 해머 AR — 스타일 (모바일 세로 우선 · 넓은 화면 대응)
+   썬더 해머 AR — 스타일 (모바일 세로 우선 · 넓은 화면 대응)
    ========================================================================== */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -114,6 +114,34 @@ button { font-family: inherit; cursor: pointer; }
 #stateBadge[data-phase="slam"] { border-color: #ffe27a; color: #fff6cf; box-shadow: 0 0 18px rgba(255, 220, 110, .4); }
 #stateBadge[data-phase="charge"] { border-color: #9fe8ff; color: #eafcff; box-shadow: 0 0 18px rgba(120, 225, 255, .55); }
 #stateBadge[data-phase="fire"] { border-color: #ffe27a; color: #fff6cf; box-shadow: 0 0 18px rgba(255, 220, 110, .5); }
+
+/* ═══════════ v4: 🎤 음성 무기 소환 도크 (왼쪽 · 상단 HUD 아래, AR 독과 겹침 없음) ═══════════ */
+#voiceDock {
+  position: absolute; left: 8px; top: calc(224px + env(safe-area-inset-top, 0px));
+  width: 132px; display: flex; flex-direction: column; gap: 6px; align-items: stretch;
+}
+.voiceBtn {
+  min-height: 44px; border-radius: 14px; border: 1px solid rgba(150, 225, 255, .45);
+  background: linear-gradient(180deg, rgba(22, 40, 58, .92), rgba(8, 16, 26, .95));
+  color: #eaf6ff; font-family: Jua, Pretendard, sans-serif; font-size: 12px; line-height: 1.05;
+  display: flex; align-items: center; justify-content: center; gap: 4px; padding: 2px 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .42); white-space: nowrap;
+}
+.voiceBtn:active { transform: scale(.96); }
+#btnVoice.is-on { border-color: #9fe8ff; background: linear-gradient(180deg, #2f8fb0, #123c56); box-shadow: 0 0 16px rgba(120, 225, 255, .6); }
+#voiceSums { display: flex; gap: 6px; }
+.voiceSum { flex: 1; flex-direction: column; gap: 0; font-size: 12.5px; }
+.voiceSum small { font-size: 10px; opacity: .85; }
+.voiceSum.vStorm { border-color: rgba(120, 245, 230, .6); color: #d6fff8; }
+.voiceSum.vMjo { border-color: rgba(255, 226, 150, .6); color: #fff3c8; }
+.voicePill {
+  min-height: 30px; padding: 4px 8px; border-radius: 12px; font-size: 10.5px; line-height: 1.25; font-weight: 700;
+  background: rgba(8, 18, 28, .82); border: 1px solid rgba(150, 220, 255, .3); color: #c8dcec;
+  text-align: center; word-break: keep-all;
+}
+.voicePill.on { border-color: #9fe8ff; color: #eafcff; box-shadow: 0 0 12px rgba(120, 225, 255, .45); }
+.voicePill.ok { border-color: #ffe27a; color: #fff4c6; }
+.voicePill.warn { border-color: rgba(255, 200, 110, .75); color: #ffe7b8; }
 
 #toast {
   position: absolute; left: 50%; top: 24%; transform: translateX(-50%) translateY(-6px);

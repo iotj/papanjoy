@@ -34,6 +34,93 @@
     for (var i = 0; i < stops.length; i += 2) g.addColorStop(stops[i], stops[i + 1]);
     return g;
   }
+
+  /* ══════════════════════ v4: 아빠 디자인 팁 — 공용 그래픽 유틸 ══════════════════════
+     ① 사전 베이크 부드러운 접지 그림자(스프라이트) — 매 프레임 shadowBlur 금지
+     ② 사전 계산(베이크) 금속 스크래치 노이즈 테이블 · 땅 돌 균열 테이블 */
+  var softShadowSprite; // undefined = 아직 안 만듦, false = 오프스크린 불가(헤드리스)
+  function getSoftShadowSprite() {
+    if (softShadowSprite !== undefined) return softShadowSprite;
+    softShadowSprite = false;
+    try {
+      if (typeof document !== 'undefined' && document.createElement) {
+        var cv = document.createElement('canvas'); cv.width = 64; cv.height = 32;
+        var c = cv.getContext('2d');
+        if (c) {
+          c.save(); c.scale(1, 0.5);
+          var g = c.createRadialGradient(32, 32, 1, 32, 32, 31);
+          g.addColorStop(0, 'rgba(0,0,0,0.78)'); g.addColorStop(0.55, 'rgba(0,0,0,0.4)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+          c.fillStyle = g; c.beginPath(); c.arc(32, 32, 31, 0, TAU); c.fill();
+          c.restore();
+          softShadowSprite = cv;
+        }
+      }
+    } catch (e) { softShadowSprite = false; }
+    return softShadowSprite;
+  }
+  // 부드러운 접지 그림자: 사전 베이크 스프라이트가 있으면 drawImage, 없으면 라디얼 그라디언트 대체
+  function drawSoftShadow(ctx, cx, cy, rx, ry, alpha) {
+    if (!(rx > 0) || !(ry > 0) || !(alpha > 0.01)) return;
+    var spr = getSoftShadowSprite();
+    ctx.save();
+    if (spr && ctx.drawImage) {
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+      ctx.drawImage(spr, cx - rx, cy - ry, rx * 2, ry * 2);
+    } else {
+      ctx.translate(cx, cy); ctx.scale(1, ry / rx);
+      var g = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
+      g.addColorStop(0, 'rgba(0,0,0,' + (0.66 * alpha).toFixed(3) + ')');
+      g.addColorStop(0.55, 'rgba(0,0,0,' + (0.34 * alpha).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, rx, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 사전 베이크 노이즈 테이블: 미세 스크래치/스패클을 시드 고정으로 한 번만 계산
+  function makeNoiseTable(seed, count, x0, x1, y0, y1) {
+    var r = rng(seed), out = [];
+    for (var i = 0; i < count; i++) {
+      out.push({
+        x: x0 + r() * (x1 - x0), y: y0 + r() * (y1 - y0),
+        len: 1.6 + r() * 4.2, ang: (r() - 0.5) * 1.4, a: 0.1 + r() * 0.16,
+        light: r() < 0.45, w: 0.6 + r() * 0.55
+      });
+    }
+    return out;
+  }
+  function drawNoiseTable(ctx, table, mul) {
+    mul = mul === undefined ? 1 : mul;
+    ctx.lineCap = 'round';
+    for (var i = 0; i < table.length; i++) {
+      var n = table[i];
+      ctx.strokeStyle = n.light ? 'rgba(255,255,255,' + clamp(n.a * mul, 0, 1).toFixed(2) + ')' : 'rgba(3,6,12,' + clamp(n.a * mul * 1.4, 0, 1).toFixed(2) + ')';
+      ctx.lineWidth = n.w;
+      ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(n.x + Math.cos(n.ang) * n.len, n.y + Math.sin(n.ang) * n.len); ctx.stroke();
+    }
+  }
+  // 썬더 해머 머리(−27..27, −54..−28) · 스톰 액스 머리(−34..28, −70..−14) 표면 노이즈 (미리 계산)
+  var HAMMER_NOISE = makeNoiseTable(7331, 16, -26, 26, -54, -29);
+  var AXE_NOISE = makeNoiseTable(9113, 20, -33, 27, -69, -15);
+  // 오프라인 숲 바닥 돌 균열/자갈 (정규화 좌표 · 미리 계산)
+  var GROUND_CRACKS = (function () {
+    var r = rng(31337), out = [];
+    for (var i = 0; i < 9; i++) {
+      var pts = [], px = 0, py = 0, n = 3 + Math.floor(r() * 3), dir = r() * 6.28;
+      for (var k = 0; k < n; k++) {
+        dir += (r() - 0.5) * 1.5;
+        px += Math.cos(dir) * (9 + r() * 16); py += Math.sin(dir) * (3 + r() * 6);
+        pts.push([px, py]);
+      }
+      out.push({ nx: 0.06 + r() * 0.88, ny: 0.08 + r() * 0.84, w: 1 + r() * 1.2, pts: pts });
+    }
+    return out;
+  })();
+  var GROUND_PEBBLES = (function () {
+    var r = rng(5150), out = [];
+    for (var i = 0; i < 22; i++) out.push({ nx: r(), ny: r(), r: 1 + r() * 2.6 });
+    return out;
+  })();
   function smoothClosed(ctx, pts) {
     var n = pts.length;
     ctx.beginPath();
@@ -353,6 +440,7 @@
     // v3: 실측 비율(머리 폭 58 : 전체 길이 118 ≈ 2.2 : 4.5 = 머리폭 2.2×손바닥폭 : 전체 4.5×손바닥폭)에 맞춰 자루를 15 늘렸다.
     ctx.fillStyle = lg(ctx, -5, 0, 6, 0, [0, '#1d1008', 0.32, '#6d4425', 0.52, '#9a663a', 0.78, '#472a14', 1, '#170c06']);
     ctx.beginPath(); ctx.moveTo(-4.2, 55); ctx.lineTo(-4.0, -27); ctx.lineTo(4.0, -27); ctx.lineTo(4.2, 55); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 2.1; ctx.stroke();   // v4: 잉크 외곽선
     ctx.lineWidth = 1.6; ctx.lineCap = 'butt';
     for (var wi = 0; wi < 12; wi++) {
       var wy = -25 + wi * 6.9;
@@ -370,6 +458,7 @@
     // ── 강철 칼라 ──
     ctx.fillStyle = lg(ctx, -9, 0, 9, 0, [0, '#262d35', 0.4, '#c5d0da', 0.6, '#8593a1', 1, '#1c232a']);
     ctx.beginPath(); ctx.moveTo(-7, -23); ctx.lineTo(7, -23); ctx.lineTo(9, -31); ctx.lineTo(-9, -31); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 2.1; ctx.stroke();   // v4: 잉크 외곽선
     // ── 머리 (모가 깎인 단조 강철 블록) ──
     var hw = 29, hh = 15, cy = -41, ch = 7;
     function headPath() {
@@ -383,6 +472,17 @@
     headPath();
     ctx.fillStyle = lg(ctx, -hw, cy - hh, hw * 0.55, cy + hh, [0, '#f5f8fb', 0.2, '#c3cdd7', 0.48, '#7e8b98', 0.76, '#3a434e', 1, '#191f26']);
     ctx.fill();
+    // v4: 사전 베이크 금속 노이즈 (머리 안쪽에 클리핑된 미세 스크래치 + 스페클)
+    ctx.save(); headPath(); ctx.clip();
+    drawNoiseTable(ctx, HAMMER_NOISE, 1);
+    ctx.restore();
+    // v4 웹 참고(노르딕 전투망치 120×50×50mm · 머리 위 쇠 쐐기 · 칼라 놋쇠 리벳): 쐐기 + 리벳
+    ctx.fillStyle = '#cfd9e2';
+    ctx.beginPath(); ctx.moveTo(-2.4, cy - hh - 0.2); ctx.lineTo(0, cy - hh - 5.4); ctx.lineTo(2.4, cy - hh - 0.2); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#f0c869';
+    ctx.beginPath(); ctx.arc(-4.8, -27.4, 1.5, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(4.8, -27.4, 1.5, 0, TAU); ctx.fill();
     // 양쪽 타격면 하이라이트
     ctx.fillStyle = lg(ctx, -hw, 0, -hw + 8, 0, [0, '#ffffff', 1, '#b6c2cd']);
     ctx.beginPath(); ctx.moveTo(-hw, cy - hh + ch); ctx.lineTo(-hw + 6.5, cy - hh + ch + 1); ctx.lineTo(-hw + 6.5, cy + hh - ch - 1); ctx.lineTo(-hw, cy + hh - ch); ctx.closePath(); ctx.fill();
@@ -412,12 +512,12 @@
     ctx.moveTo(8, cy + 5); ctx.lineTo(11, cy + 9); ctx.lineTo(7, cy + 13.5);
     ctx.moveTo(-18, cy + 5); ctx.lineTo(-21, cy + 9); ctx.lineTo(-17, cy + 12.5);
     ctx.stroke();
-    // 머리 외곽선 + 번개 림라이트
-    headPath(); ctx.strokeStyle = 'rgba(6,9,13,0.85)'; ctx.lineWidth = 1.7; ctx.stroke();
-    if (glow > 0.25) {
-      ctx.strokeStyle = 'rgba(205,242,255,' + (0.55 * glow) + ')'; ctx.lineWidth = 1.3;
-      ctx.beginPath(); ctx.moveTo(-hw + ch, cy - hh + 0.9); ctx.lineTo(hw - ch, cy - hh + 0.9); ctx.stroke();
-    }
+    // v4: 굵고 선명한 잉크 외곽선 + 청록/금빛 림 라이트
+    headPath(); ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.8; ctx.stroke();
+    ctx.strokeStyle = 'rgba(150,228,255,' + (0.62 + 0.3 * Math.min(1, glow)).toFixed(2) + ')'; ctx.lineWidth = 1.9;
+    ctx.beginPath(); ctx.moveTo(-hw + ch + 1.5, cy - hh + 1.6); ctx.lineTo(hw - ch - 1.5, cy - hh + 1.6); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,224,150,' + (0.5 + 0.32 * Math.min(1, glow)).toFixed(2) + ')'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-hw + ch + 2.5, cy + 5.3); ctx.lineTo(hw - ch - 2.5, cy + 5.3); ctx.stroke();
     ctx.restore();
   }
 
@@ -450,6 +550,13 @@
     ctx.quadraticCurveTo(5.4, -12, 4.3, 8);
     ctx.quadraticCurveTo(5.6, 36, 4.6, 62);
     ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 2.1; ctx.stroke();   // v4: 잉크 외곽선
+    // v4 웹 참고(Viking bearded axe 교차 가죽 랩 + 놋쇠 못): 칼라 아래 가죽 교차 랩 + 리벳
+    ctx.strokeStyle = '#3a2112'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-5.6, -21); ctx.lineTo(5.6, -13); ctx.moveTo(5.6, -21); ctx.lineTo(-5.6, -13); ctx.stroke();
+    ctx.fillStyle = '#f0c869';
+    ctx.beginPath(); ctx.arc(-4.6, -17, 1.3, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(4.6, -17, 1.3, 0, TAU); ctx.fill();
     // 뿌리/덩굴 결 (세로 골)
     ctx.strokeStyle = 'rgba(22,10,5,0.55)'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
     for (var vi = 0; vi < 3; vi++) {
@@ -482,16 +589,21 @@
     ctx.beginPath(); ctx.ellipse(0, -33, 2.6, 3.6, 0, 0, TAU); ctx.fill();
 
     // ── 초승달 폭풍 칼날 (왼쪽 −x) ──
-    ctx.beginPath();
-    ctx.moveTo(-7, -74);
-    ctx.bezierCurveTo(-30, -70, -40, -54, -36, -42);
-    ctx.bezierCurveTo(-40, -30, -30, -14, -7, -10);
-    ctx.lineTo(-10, -24);
-    ctx.bezierCurveTo(-21, -28, -25, -35, -23, -42);
-    ctx.bezierCurveTo(-25, -49, -21, -56, -10, -60);
-    ctx.closePath();
+    function bladePath() {
+      ctx.beginPath();
+      ctx.moveTo(-7, -74);
+      ctx.bezierCurveTo(-30, -70, -40, -54, -36, -42);
+      ctx.bezierCurveTo(-40, -30, -30, -14, -7, -10);
+      ctx.lineTo(-10, -24);
+      ctx.bezierCurveTo(-21, -28, -25, -35, -23, -42);
+      ctx.bezierCurveTo(-25, -49, -21, -56, -10, -60);
+      ctx.closePath();
+    }
+    bladePath();
     ctx.fillStyle = lg(ctx, -36, -74, -8, -10, [0, '#f4fbff', 0.28, '#c2d3de', 0.55, '#7f93a3', 0.8, '#3a4a58', 1, '#18222b']);
     ctx.fill();
+    // v4: 사전 베이크 금속 노이즈 (칼날 안쪽에 클리핑된 미세 스크래치)
+    ctx.save(); bladePath(); ctx.clip(); drawNoiseTable(ctx, AXE_NOISE, 0.85); ctx.restore();
     // 칼날 안쪽 결
     ctx.strokeStyle = 'rgba(10,20,28,0.55)'; ctx.lineWidth = 1.3; ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -507,16 +619,31 @@
     // 칼날 룬 3개
     ctx.strokeStyle = 'rgba(160,250,240,' + (0.5 + 0.45 * glow) + ')'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
     drawRune(ctx, -18, -54, 0, t); drawRune(ctx, -23, -42, 1, t); drawRune(ctx, -18, -30, 2, t);
-    // 칼날 외곽선
-    ctx.strokeStyle = 'rgba(6,12,16,0.8)'; ctx.lineWidth = 1.5;
+    // v4 웹 참고(Norse bearded axe · Urnes knotwork 인터레이스): 칼날 면에 꼬임 매끔 음각 (이중선)
+    for (var ki = 0; ki < 3; ki++) {
+      var ky = -58 + ki * 12;
+      ctx.strokeStyle = 'rgba(16, 28, 36, 0.5)'; ctx.lineWidth = 1.05;
+      ctx.beginPath(); ctx.moveTo(-11, ky); ctx.bezierCurveTo(-17, ky - 5, -23, ky + 3.4, -29 + ki * 1.5, ky - 0.6); ctx.stroke();
+      ctx.strokeStyle = 'rgba(190,250,245,' + (0.15 + 0.13 * glow).toFixed(2) + ')'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(-11, ky + 1.5); ctx.bezierCurveTo(-17, ky - 3.2, -23, ky + 4.8, -29 + ki * 1.5, ky + 0.8); ctx.stroke();
+    }
+    // 칼날 외곽선 (v4: 굵고 선명한 잉크)
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.6; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(-7, -74); ctx.bezierCurveTo(-30, -70, -40, -54, -36, -42); ctx.bezierCurveTo(-40, -30, -30, -14, -7, -10); ctx.stroke();
 
     // ── 가시 박힌 망치 등판 (오른쪽 +x) ──
-    ctx.beginPath();
-    ctx.moveTo(6, -60); ctx.lineTo(22, -56); ctx.lineTo(31, -47); ctx.lineTo(28, -42); ctx.lineTo(31, -37); ctx.lineTo(22, -28); ctx.lineTo(6, -24); ctx.closePath();
+    function platePath() {
+      ctx.beginPath();
+      ctx.moveTo(6, -60); ctx.lineTo(22, -56); ctx.lineTo(31, -47); ctx.lineTo(28, -42); ctx.lineTo(31, -37); ctx.lineTo(22, -28); ctx.lineTo(6, -24); ctx.closePath();
+    }
+    platePath();
     ctx.fillStyle = lg(ctx, 6, -60, 31, -24, [0, '#e9f3f9', 0.35, '#a9bcc9', 0.68, '#556775', 1, '#1b252d']);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(6,12,16,0.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.save(); platePath(); ctx.clip(); drawNoiseTable(ctx, AXE_NOISE, 0.8); ctx.restore();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.6; ctx.lineJoin = 'round'; ctx.stroke();
+    // v4: 금빛 림 라이트 (등판 상단 모서리)
+    ctx.strokeStyle = 'rgba(255,224,150,' + (0.6 + 0.32 * Math.min(1, glow)).toFixed(2) + ')'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(7.5, -58.6); ctx.lineTo(21.5, -54.8); ctx.lineTo(29, -47); ctx.stroke();
     // 등판 위 작은 가시 3개
     ctx.fillStyle = '#c7d8e2';
     ctx.beginPath(); ctx.moveTo(15, -56); ctx.lineTo(19, -63); ctx.lineTo(22, -55); ctx.closePath(); ctx.fill();
@@ -591,11 +718,16 @@
 
   function drawRing(ctx, x, y, r, alpha, color, width) {
     if (r <= 0 || alpha <= 0) return;
+    var a = clamp(alpha, 0, 1), w = width || 3;
     ctx.save();
-    ctx.strokeStyle = color || 'rgba(150,225,255,1)';
-    ctx.globalAlpha = clamp(alpha, 0, 1);
-    ctx.lineWidth = width || 3;
+    ctx.globalAlpha = a;
+    // v4: 크리스프 잉크 외곽선 → 컬러 링 → 화이트 핫 림 (충격파 링이 더 선명하게)
+    ctx.strokeStyle = 'rgba(3,6,10,0.55)'; ctx.lineWidth = w + 2.6;
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = color || 'rgba(150,225,255,1)'; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.72)'; ctx.lineWidth = Math.max(0.8, w * 0.32);
+    ctx.beginPath(); ctx.arc(x, y, Math.max(1, r - w * 0.28), 0, TAU); ctx.stroke();
     ctx.restore();
   }
 
@@ -759,9 +891,8 @@
     ctx.save();
     ctx.translate(x, baseY);
     ctx.scale(S, S);
-    // 그림자
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath(); ctx.ellipse(0, 0, 44, 9, 0, 0, TAU); ctx.fill();
+    // v4: 부드러운 접지 그림자 (사전 베이크 스프라이트)
+    drawSoftShadow(ctx, 0, 2, 52, 12, 0.64);
     var bob = Math.sin(t * 2.4) * 1.5;
 
     // ── 다리 ──
@@ -769,6 +900,7 @@
       var lx = li ? 17 : -17;
       ctx.fillStyle = lg(ctx, lx - 12, 0, lx + 12, 0, [0, '#1d242b', 0.35, '#8a97a4', 0.55, '#5c6874', 1, '#141a20']);
       ctx.beginPath(); ctx.moveTo(lx - 12, -60); ctx.lineTo(lx + 12, -60); ctx.lineTo(lx + 10, -8); ctx.lineTo(lx - 10, -8); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 2; ctx.stroke();   // v4: 잉크 외곽선
       // 무릎 금장
       ctx.fillStyle = lg(ctx, lx - 10, 0, lx + 10, 0, [0, '#8a6420', 0.45, '#f0c869', 1, '#6d4c16']);
       ctx.beginPath(); ctx.ellipse(lx, -60, 12.5, 8, 0, 0, TAU); ctx.fill();
@@ -793,6 +925,10 @@
     ctx.lineTo(-32, -124);
     ctx.quadraticCurveTo(-38, -104, -31, -84);
     ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.stroke();   // v4: 잉크 외곽선
+    // v4: 청록 림 라이트 (오른쪽 흉갑 가장자리)
+    ctx.strokeStyle = 'rgba(150,232,255,0.62)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(31, -84); ctx.quadraticCurveTo(38, -104, 32, -124); ctx.stroke();
     // 가슴 문양 (빛나는 다이아몬드)
     ctx.fillStyle = rg(ctx, 0, -106, 0, 0, -106, 24, [0, 'rgba(190,240,255,0.95)', 0.5, 'rgba(70,170,255,0.55)', 1, 'rgba(30,90,200,0)']);
     ctx.beginPath(); ctx.arc(0, -106, 24, 0, TAU); ctx.fill();
@@ -805,6 +941,7 @@
     for (var si = -1; si <= 1; si += 2) {
       ctx.fillStyle = lg(ctx, si * 30, -140, si * 52, -112, [0, '#e9f0f5', 0.4, '#8e9ba8', 0.8, '#2c343d', 1, '#161c22']);
       ctx.beginPath(); ctx.ellipse(si * 39, -122, 20, 17, si * 0.25, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.2; ctx.stroke();   // v4: 잉크 외곽선
       ctx.strokeStyle = 'rgba(240,200,105,0.85)'; ctx.lineWidth = 2.4;
       ctx.beginPath(); ctx.ellipse(si * 39, -122, 18, 15, si * 0.25, 0.4, 2.6 + si * 0.2); ctx.stroke();
     }
@@ -825,6 +962,7 @@
     var shx = -46, shy = -94, shr = 42;
     ctx.fillStyle = lg(ctx, shx - shr, shy - shr, shx + shr, shy + shr, [0, '#dbe4ec', 0.4, '#8b98a5', 0.75, '#3a444e', 1, '#171d24']);
     ctx.beginPath(); ctx.arc(shx, shy, shr, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.6; ctx.stroke();   // v4: 잉크 외곽선
     ctx.strokeStyle = lg(ctx, shx - shr, shy - shr, shx + shr, shy + shr, [0, '#ffe49a', 0.5, '#d3a43c', 1, '#6d4c16']);
     ctx.lineWidth = 6;
     ctx.beginPath(); ctx.arc(shx, shy, shr - 3, 0, TAU); ctx.stroke();
@@ -863,6 +1001,10 @@
     ctx.quadraticCurveTo(0, -162, 15, -146);
     ctx.lineTo(16, -130); ctx.lineTo(6, -128); ctx.lineTo(5, -136); ctx.lineTo(-5, -136); ctx.lineTo(-6, -128);
     ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.stroke();   // v4: 잉크 외곽선
+    // v4: 금빛 투구 림 라이트
+    ctx.strokeStyle = 'rgba(255,226,150,0.7)'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(-15, -146); ctx.quadraticCurveTo(0, -161, 15, -146); ctx.stroke();
     // 눈 슬릿 발광
     ctx.fillStyle = 'rgba(140,235,255,0.95)';
     ctx.fillRect(-11, -143, 7, 2.6); ctx.fillRect(4, -143, 7, 2.6);
@@ -887,9 +1029,8 @@
     ctx.scale(S, S);
     var hover = 18 + Math.sin(t * 2.6) * 4;
     ctx.translate(0, -hover);
-    // 바닥 그림자 (호버)
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.beginPath(); ctx.ellipse(0, hover, 46, 8, 0, 0, TAU); ctx.fill();
+    // v4: 부드러운 접지 그림자 (호버 — 사전 베이크 스프라이트)
+    drawSoftShadow(ctx, 0, hover + 2, 54, 10, 0.5);
     // 추진기 화염
     for (var th = -1; th <= 1; th += 2) {
       var fx = th * 22, fy = -6;
@@ -902,6 +1043,7 @@
       var lx = li * 21;
       ctx.fillStyle = lg(ctx, lx - 10, 0, lx + 10, 0, [0, '#222a32', 0.4, '#9fadba', 0.62, '#5a6672', 1, '#131920']);
       ctx.beginPath(); ctx.moveTo(lx - 11, -62); ctx.lineTo(lx + 11, -62); ctx.lineTo(lx + 8, -34); ctx.lineTo(lx - 8, -34); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 2; ctx.stroke();   // v4: 잉크 외곽선
       ctx.fillStyle = lg(ctx, lx - 8, 0, lx + 8, 0, [0, '#2a333c', 0.45, '#c6d2dd', 1, '#1a2128']);
       ctx.fillRect(lx - 5, -36, 10, 22);
       ctx.fillStyle = '#1b2128';
@@ -922,6 +1064,10 @@
     ctx.lineTo(-38, -126);
     ctx.quadraticCurveTo(-46, -100, -36, -72);
     ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.stroke();   // v4: 잉크 외곽선
+    // v4: 청록 림 라이트 (오른쪽 몸통 가장자리)
+    ctx.strokeStyle = 'rgba(150,235,255,0.62)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(36, -73); ctx.quadraticCurveTo(45.5, -100, 37.5, -125); ctx.stroke();
     // 장갑 패널 라인
     ctx.strokeStyle = 'rgba(10,14,18,0.55)'; ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -943,6 +1089,7 @@
     for (var si = -1; si <= 1; si += 2) {
       ctx.fillStyle = lg(ctx, si * 34, -140, si * 58, -108, [0, '#e8eff5', 0.35, '#8b98a6', 0.7, '#3a4450', 1, '#161c23']);
       ctx.beginPath(); ctx.moveTo(si * 34, -136); ctx.lineTo(si * 54, -126); ctx.lineTo(si * 54, -108); ctx.lineTo(si * 34, -116); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.2; ctx.stroke();   // v4: 잉크 외곽선
       // 캐논 포신
       ctx.strokeStyle = '#2c353e'; ctx.lineWidth = 8; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(si * 50, -118); ctx.lineTo(si * 66, -146); ctx.stroke();
@@ -963,6 +1110,10 @@
     ctx.beginPath();
     ctx.moveTo(-18, -134); ctx.quadraticCurveTo(-20, -158, 0, -162); ctx.quadraticCurveTo(20, -158, 18, -134);
     ctx.lineTo(10, -132); ctx.lineTo(-10, -132); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.stroke();   // v4: 잉크 외곽선
+    // v4: 청록 림 라이트 (헤드 돔)
+    ctx.strokeStyle = 'rgba(160,240,255,0.72)'; ctx.lineWidth = 1.9;
+    ctx.beginPath(); ctx.moveTo(-17.5, -140); ctx.quadraticCurveTo(-19, -157, 0, -161); ctx.stroke();
     // 바이저
     ctx.fillStyle = 'rgba(10,16,22,0.9)';
     ctx.beginPath(); ctx.moveTo(-15, -146); ctx.lineTo(15, -146); ctx.lineTo(12, -138); ctx.lineTo(-12, -138); ctx.closePath(); ctx.fill();
@@ -1462,6 +1613,25 @@
       var gx = r2() * W, gy = groundY + r2() * (H - groundY) * 0.8;
       ctx.beginPath(); ctx.ellipse(gx, gy, 20 + r2() * 40, 4 + r2() * 6, 0, 0, Math.PI); ctx.stroke();
     }
+    // v4: 사전 계산한 바닥 돌 균열 + 자갈 스페클 (오프라인 숲 전용 — 카메라 AR 에서는 이 배경 자체를 안 그림)
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (i = 0; i < GROUND_CRACKS.length; i++) {
+      var gc = GROUND_CRACKS[i];
+      var cx0 = gc.nx * W, cy0 = groundY + gc.ny * (H - groundY) * 0.86;
+      ctx.strokeStyle = 'rgba(2,6,4,0.58)'; ctx.lineWidth = gc.w;
+      ctx.beginPath(); ctx.moveTo(cx0, cy0);
+      for (var gi = 0; gi < gc.pts.length; gi++) ctx.lineTo(cx0 + gc.pts[gi][0], cy0 + gc.pts[gi][1]);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(150,190,160,0.14)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx0, cy0 - 1.2);
+      for (gi = 0; gi < gc.pts.length; gi++) ctx.lineTo(cx0 + gc.pts[gi][0], cy0 + gc.pts[gi][1] - 1.2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(160,180,160,0.13)';
+    for (i = 0; i < GROUND_PEBBLES.length; i++) {
+      var pb = GROUND_PEBBLES[i];
+      ctx.beginPath(); ctx.ellipse(pb.nx * W, groundY + pb.ny * (H - groundY) * 0.9, pb.r, pb.r * 0.55, 0, 0, TAU); ctx.fill();
+    }
     // 수평 안개띠
     for (i = 0; i < 3; i++) {
       var fy = groundY - H * 0.01 + i * H * 0.05;
@@ -1839,9 +2009,8 @@
     ctx.save();
     ctx.translate(x, baseY);
     ctx.scale(S, S);
-    // 바닥 그림자
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
-    ctx.beginPath(); ctx.ellipse(0, 0, 58, 10, 0, 0, TAU); ctx.fill();
+    // v4: 부드러운 접지 그림자 (사전 베이크 스프라이트)
+    drawSoftShadow(ctx, 0, 2, 66, 13, 0.64);
     // 보랏빛 코스믹 오라
     var pulse = 0.6 + 0.4 * Math.sin(t * 2.4);
     ctx.fillStyle = rg(ctx, 0, -92, 0, 0, -92, 96, [0, 'rgba(170,110,255,' + (0.26 * pulse) + ')', 0.6, 'rgba(90,40,200,0.12)', 1, 'rgba(40,10,90,0)']);
@@ -1849,12 +2018,18 @@
     // 망토
     ctx.fillStyle = lg(ctx, -50, -140, 40, -8, [0, '#5b1e9e', 0.45, '#31105e', 1, '#170630']);
     ctx.beginPath(); ctx.moveTo(-34, -132); ctx.quadraticCurveTo(-72, -80, -56, -4); ctx.lineTo(-22, -10); ctx.lineTo(-20, -120); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.stroke();   // v4: 잉크 외곽선
     ctx.beginPath(); ctx.moveTo(34, -132); ctx.quadraticCurveTo(72, -80, 56, -4); ctx.lineTo(22, -10); ctx.lineTo(20, -120); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 2.2; ctx.stroke();
+    // v4: 보랏빛/금빛 망토 림 라이트
+    ctx.strokeStyle = 'rgba(230,190,255,0.55)'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(35, -131); ctx.quadraticCurveTo(71, -80, 55.5, -5); ctx.stroke();
     // 다리 (보랏빛 장갑)
     for (var li = -1; li <= 1; li += 2) {
       var lx = li * 20;
       ctx.fillStyle = lg(ctx, lx - 14, 0, lx + 14, 0, [0, '#1c0b3a', 0.38, '#6a35c8', 0.62, '#3a1a74', 1, '#120524']);
       ctx.beginPath(); ctx.moveTo(lx - 15, -64); ctx.lineTo(lx + 15, -64); ctx.lineTo(lx + 12, -22); ctx.lineTo(lx + 18, 0); ctx.lineTo(lx - 16, 0); ctx.lineTo(lx - 11, -24); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 2.1; ctx.stroke();   // v4: 잉크 외곽선
       // 황금 무릎 · 발목 장식
       ctx.fillStyle = lg(ctx, lx - 12, -44, lx + 12, -26, [0, '#fff0b0', 0.45, '#e6a92e', 1, '#7a4d0a']);
       ctx.beginPath(); ctx.moveTo(lx - 12, -40); ctx.lineTo(lx + 12, -40); ctx.lineTo(lx + 8, -24); ctx.lineTo(lx - 8, -24); ctx.closePath(); ctx.fill();
@@ -1870,6 +2045,10 @@
     ctx.lineTo(-42, -132);
     ctx.quadraticCurveTo(-52, -100, -42, -66);
     ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.6; ctx.lineJoin = 'round'; ctx.stroke();   // v4: 잉크 외곽선
+    // v4: 금빛/보랏빛 림 라이트 (몸통 오른쪽 가장자리)
+    ctx.strokeStyle = 'rgba(255,220,130,0.7)'; ctx.lineWidth = 2.1;
+    ctx.beginPath(); ctx.moveTo(42, -67); ctx.quadraticCurveTo(52, -100, 42, -132); ctx.stroke();
     // 금장 흉갑
     ctx.strokeStyle = 'rgba(255,214,110,0.85)'; ctx.lineWidth = 3.4;
     ctx.beginPath(); ctx.moveTo(-34, -130); ctx.lineTo(-18, -110); ctx.lineTo(0, -122); ctx.lineTo(18, -110); ctx.lineTo(34, -130); ctx.stroke();
@@ -1883,15 +2062,21 @@
     for (var si = -1; si <= 1; si += 2) {
       ctx.fillStyle = lg(ctx, si * 36, -154, si * 70, -112, [0, '#c8a4ff', 0.35, '#7a45da', 0.7, '#3a1a74', 1, '#16052e']);
       ctx.beginPath(); ctx.moveTo(si * 34, -140); ctx.lineTo(si * 58, -158); ctx.lineTo(si * 72, -132); ctx.lineTo(si * 64, -110); ctx.lineTo(si * 36, -118); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.2; ctx.stroke();   // v4: 잉크 외곽선
       ctx.fillStyle = '#f0b93c';
       ctx.beginPath(); ctx.moveTo(si * 58, -158); ctx.lineTo(si * 66, -132); ctx.lineTo(si * 52, -136); ctx.closePath(); ctx.fill();
     }
     // 머리 (투구 + 왕관 + 빛나는 눈)
     ctx.fillStyle = lg(ctx, -18, -196, 16, -148, [0, '#b98cff', 0.35, '#6a35c8', 0.72, '#2a1058', 1, '#140428']);
     ctx.beginPath(); ctx.moveTo(-19, -152); ctx.quadraticCurveTo(-22, -180, 0, -186); ctx.quadraticCurveTo(22, -180, 19, -152); ctx.lineTo(10, -148); ctx.lineTo(-10, -148); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.3; ctx.lineJoin = 'round'; ctx.stroke();   // v4: 잉크 외곽선
     // 왕관 3가닥
     ctx.fillStyle = '#f2bd42';
     ctx.beginPath(); ctx.moveTo(-18, -182); ctx.lineTo(-22, -204); ctx.lineTo(-8, -190); ctx.lineTo(0, -210); ctx.lineTo(8, -190); ctx.lineTo(22, -204); ctx.lineTo(18, -182); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.92)'; ctx.lineWidth = 2; ctx.stroke();
+    // v4: 금빛 왕관 림 라이트
+    ctx.strokeStyle = 'rgba(255,240,180,0.8)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-20, -200); ctx.lineTo(-8, -189.5); ctx.lineTo(0, -208); ctx.stroke();
     ctx.fillStyle = 'rgba(235,220,255,' + (0.85 + 0.15 * Math.sin(t * 5)) + ')';
     ctx.fillRect(-11, -170, 8, 4); ctx.fillRect(3, -170, 8, 4);
     ctx.fillStyle = rg(ctx, 0, -168, 0, 0, -168, 26, [0, 'rgba(180,120,255,0.45)', 1, 'rgba(80,30,200,0)']);
@@ -1901,6 +2086,7 @@
     ctx.beginPath(); ctx.moveTo(48, -126); ctx.lineTo(66, -96); ctx.stroke();
     ctx.fillStyle = lg(ctx, 60, -190, 84, -110, [0, '#f0e4ff', 0.35, '#a46cff', 0.7, '#4a1f9e', 1, '#1c0838']);
     ctx.beginPath(); ctx.moveTo(66, -96); ctx.lineTo(56, -160); ctx.lineTo(74, -198); ctx.lineTo(82, -150); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.2; ctx.stroke();   // v4: 잉크 외곽선
     ctx.strokeStyle = 'rgba(220,190,255,' + (0.5 + 0.4 * Math.sin(t * 5)) + ')'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(68, -110); ctx.lineTo(75, -186); ctx.stroke();
     // 왼팔: 황금 6보석 건틀렛 (화면 왼쪽으로 뻗어 앞을 겨눔)
@@ -1908,6 +2094,7 @@
     ctx.beginPath(); ctx.moveTo(-48, -126); ctx.lineTo(-62, -92); ctx.stroke();
     ctx.fillStyle = lg(ctx, -88, -110, -44, -66, [0, '#fff3b8', 0.3, '#f2bd42', 0.62, '#a06b12', 1, '#5c3706']);
     ctx.beginPath(); ctx.moveTo(-84, -98); ctx.lineTo(-46, -106); ctx.lineTo(-40, -72); ctx.lineTo(-78, -62); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(3,6,10,0.95)'; ctx.lineWidth = 2.2; ctx.stroke();   // v4: 잉크 외곽선
     // 손가락 마디 4개
     ctx.fillStyle = '#f2bd42';
     for (var fi = 0; fi < 4; fi++) {
@@ -2122,6 +2309,9 @@
     drawBackdropCity: drawBackdropCity, drawBackdropVolcano: drawBackdropVolcano, drawBackdropBeach: drawBackdropBeach,
     drawBackdropCosmic: drawBackdropCosmic, drawBackdropTheme: drawBackdropTheme,
     drawTitan: drawTitan, drawCustomVillain: drawCustomVillain, CV_COLORS: CV_COLORS,
-    POSES: POSES
+    POSES: POSES,
+    // v4: 공용 그래픽 유틸 (접지 그림자 스프라이트 · 노이즈 테이블)
+    drawSoftShadow: drawSoftShadow, getSoftShadowSprite: getSoftShadowSprite, drawNoiseTable: drawNoiseTable,
+    HAMMER_NOISE: HAMMER_NOISE, AXE_NOISE: AXE_NOISE, GROUND_CRACKS: GROUND_CRACKS, GROUND_PEBBLES: GROUND_PEBBLES
   };
 })(typeof window !== 'undefined' ? window : globalThis);

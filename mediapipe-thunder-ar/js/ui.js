@@ -1,7 +1,8 @@
 /* ============================================================================
-   미디어파이프 썬더 해머 AR — UI · 입력 · 게임 루프 (오프라인 미니앱 완전 동작)
+   썬더 해머 AR — UI · 입력 · 게임 루프 (오프라인 미니앱 완전 동작)
    - 카메라/MediaPipe 는 웹 AR 빌드의 ar-camera.js 만 건드린다 (이 파일엔 없음).
    - 입력: 화면 드래그(가상 손) · 큰 제스처 버튼 6종(터치) · 키보드(Q/W/E/R/J/S).
+   - v4: 🎤 음성 무기 소환(Web Speech API ko-KR) + 1탭 대체 버튼("스톰"/"묠").
    ========================================================================== */
 (function (root) {
   'use strict';
@@ -106,7 +107,6 @@
       var bp = $('ultBtnPct');
       if (bp) bp.textContent = G.ultCast ? '발동!!' : (ready ? 'READY!' : Math.floor(ultPct) + '%');
     }
-    var bh = $('btnHint');
   }
 
   /* ── 사운드/토스트: 엔진 이벤트 소비 ─────────────────────── */
@@ -131,7 +131,7 @@
           case 'slamDive': A.whooshRise(0.14); break;
           case 'slamStrike': A.thunderBoom(); A.ultStrike(); toast('⚡ 쾅—! 충격파 폭발!', '', 1200); break;
           case 'ultReady': A.ultimateReady(); toast('💥 천둥 심판 완충!! 아래 💥 버튼 · U · Space!', 'ult', 1900); break;
-          case 'ultNotReady': A.deny(); toast('아직 충전 중… (' + Math.floor(d.ult || 0) + '%) 공격을 맞혀 게이지를 채워!', 'warn', 1300); break;
+          case 'ultNotReady': A.deny(); toast('아직 충전 중… (' + Math.floor(d.ult || 0) + '%) 적을 계속 맞혀야 차요!', 'warn', 1300); break;
           case 'ultStrike': A.playUltimate(); toast('💥 천둥 심판!! 모든 악당에게 180 대미지!', 'ult', 1700); break;
           case 'ultBlast': A.thunderBoom(); break;
           case 'needAir': A.deny(); toast('🚀 먼저 점프 비행으로 공중에 떠야 내려찍을 수 있어!', 'warn', 1500); break;
@@ -145,7 +145,7 @@
           case 'dodged': break;
           case 'gameOver': A.thunderBoom(); showOver(); break;
           case 'start': break;
-          case 'equip': toast((d.side === 'left' ? '🖐 왼손 스톰 액스!' : '✋ 오른손 썬더 해머!') + ' 장착!', '', 1100); break;
+          case 'equip': toast((d.side === 'left' ? '🖐 왼손 ' : '✋ 오른손 ') + (d.name || (d.w === 'axe' ? '스톰 액스' : '썬더 해머')) + ' 장착!', '', 1100); break;
           case 'slot': toast((d.slot === 'both' ? '🤝 쌍수 동시! 왼손 액스 + 오른손 해머!' : (d.slot === 'left' ? '🖐 왼손 스톰 액스 선택!' : '✋ 오른손 썬더 해머 선택!')), '', 1300); break;
           case 'chargeStart': A.chargeAbsorb(); toast('⚡ 하늘 번개가 ' + (d.w === 'axe' ? '스톰 액스' : '썬더 해머') + '로 쏟아진다! 저장 중…', '', 1300); break;
           case 'chargeFull': A.chargeFull(); toast('⚡ 번개 저장 100% 완료! 👉 내밀거나 🔥 발사!', 'ult', 1600); break;
@@ -153,6 +153,10 @@
           case 'fire': A.fireBlast(d.q); if (d.q > 0.7) A.thunderBoom(); toast('🔥 번개 폭발! ' + d.dmg + ' 대미지' + (d.hits > 0 ? ' (' + d.hits + '명 적중)' : ''), 'ult', 1300); break;
           case 'spinFly': A.spinRoar(); toast('🌀 회전 비행! 하늘로 날아오른다! ⚡ 내려찍기!', '', 1400); break;
           case 'dualSlam': A.playUltimate(); toast('⚡ 쌍둥이 충격파!! 왼손 액스 + 오른손 해머!', 'ult', 1800); break;
+          case 'voiceSummon': if (A.chargeAbsorb) A.chargeAbsorb(); toast('🎤 "' + (d.w === 'axe' ? '스톰' : '묠') + '" → ' + (d.w === 'axe' ? '스톰 액스' : '썬더 해머') + ' 소환! ✊ 잡아!', 'ult', 1700); break;
+          case 'voiceNoReady': A.deny(); toast('🎤 "' + (d.w === 'axe' ? '스톰' : '묠') + '" 을 들었어요 — 먼저 🤏 레고손 자세에서 불러요!', 'warn', 1700); break;
+          case 'voiceAlready': break;
+          case 'voiceIgnored': break;
           case 'alreadyAir': break;
         }
       } catch (e) {}
@@ -290,6 +294,7 @@
       else if (k === 'f') game.gesture('fire');
       else if (k === 'g') game.gesture('spin_fly');
       else if (k === 'u' || k === ' ') { e.preventDefault(); game.gesture('ult'); }
+      else if (k === 'v') { e.preventDefault(); toggleVoice(); }
     });
     root.addEventListener('keyup', function (e) {
       var k = (e.key || '').toLowerCase();
@@ -297,6 +302,107 @@
     });
     root.addEventListener('blur', function () { if (game) game.setChargeHold(false); });
   }
+
+  /* ── v4: 🎤 음성 무기 소환 (Web Speech API ko-KR) + 1탭 대체 버튼 ──────────
+     · 브라우저: SpeechRecognition || webkitSpeechRecognition, lang ko-KR · continuous · interimResults
+     · "스톰" → 스톰 액스 · "묠" → 썬더 해머 — 어느 손이든 레고손 상태일 때만!
+     · Web Speech API 가 없는 WebView/브라우저에서도 "스톰" 소환 · "묠" 소환 버튼으로 100% 플레이 */
+  var voice = { rec: null, on: false, supported: false, lastRaw: '', lastAt: 0, lastKind: null };
+  function voiceSR() { return root.SpeechRecognition || root.webkitSpeechRecognition || null; }
+  function setVoicePill(text, cls) {
+    var p = $('voicePill');
+    if (p) { p.textContent = text; p.className = 'voicePill' + (cls ? ' ' + cls : ''); }
+  }
+  function syncVoiceBtn() {
+    var b = $('btnVoice');
+    if (!b) return;
+    b.setAttribute('aria-pressed', voice.on ? 'true' : 'false');
+    b.classList.toggle('is-on', voice.on);
+    b.textContent = !voice.supported ? '🎤 음성 미지원' : (voice.on ? '🎤 음성 ON' : '🎤 음성 OFF');
+  }
+  function voiceHeard(text, isFinal, force) {
+    if (!game) return false;
+    var raw = String(text || '').trim();
+    if (!raw) return false;
+    var kind = game.voiceParse(raw);
+    voice.lastKind = kind;
+    if (!kind) {
+      if (isFinal) setVoicePill('최근 인식: "' + raw + '" (소환 명령 아님)', '');
+      return false;
+    }
+    var now = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
+    if (!force && raw === voice.lastRaw && now - voice.lastAt < 1200) return false;   // 중간결과·최종결과 중복 방지
+    voice.lastRaw = raw; voice.lastAt = now;
+    var ok = game.voiceCommand(raw);
+    var nm = kind === 'axe' ? '스톰 액스' : '썬더 해머';
+    if (!game.G.started || game.G.over) setVoicePill('최근 인식: "' + raw + '"', '');
+    else if (ok) setVoicePill('최근 인식: "' + raw + '" → ' + nm + ' 소환!', 'ok');
+    else {
+      var w = kind === 'axe' ? game.G.axe : game.G.hammer;
+      if (w.state === 'summoning' || w.state === 'held') setVoicePill('최근 인식: "' + raw + '" → 이미 ' + nm + ' 소환!', 'ok');
+      else setVoicePill('최근 인식: "' + raw + '" → 🤏 레고손 상태에서 불러요', 'warn');
+    }
+    return ok;
+  }
+  function startVoice() {
+    if (!voice.supported) {
+      setVoicePill('🎤 이 브라우저는 음성 인식 미지원 — "스톰"/"묠" 버튼으로 소환!', 'warn');
+      return false;
+    }
+    if (voice.on) return true;
+    try {
+      var SR = voiceSR();
+      var rec = new SR();
+      rec.lang = 'ko-KR'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
+      rec.onresult = function (ev) {
+        try {
+          var res = (ev && ev.results) || [];
+          for (var i = (ev && ev.resultIndex) || 0; i < res.length; i++) {
+            var r = res[i]; if (!r) continue;
+            var txt = r[0] ? r[0].transcript : '';
+            if (!txt || !String(txt).trim()) continue;
+            var kind = game ? game.voiceParse(txt) : null;
+            if (kind) voiceHeard(txt, !!r.isFinal);
+            else {
+              var short = String(txt).trim().slice(0, 14);
+              setVoicePill(r.isFinal ? ('최근 인식: "' + short + '" (소환 명령 아님)') : ('🎤 듣는 중… "' + short + '"'), r.isFinal ? '' : 'on');
+            }
+          }
+        } catch (e) {}
+      };
+      rec.onerror = function (ev) {
+        var er = (ev && ev.error) ? ev.error : 'error';
+        if (er === 'not-allowed' || er === 'service-not-allowed') {
+          voice.on = false; syncVoiceBtn();
+          setVoicePill('🎤 마이크 권한 필요 — "스톰"/"묠" 버튼은 돼요!', 'warn');
+        } else if (er !== 'no-speech' && er !== 'aborted') {
+          setVoicePill('🎤 음성 오류(' + er + ') — 버튼 소환 가능', 'warn');
+        }
+      };
+      rec.onend = function () {
+        if (voice.on) { try { rec.start(); } catch (e) {} }
+        else setVoicePill('🎤 음성 OFF — "스톰"/"묠" 버튼으로 소환', '');
+      };
+      rec.onspeechstart = function () { if (voice.on) setVoicePill('🎤 듣는 중...', 'on'); };
+      voice.rec = rec;
+      rec.start();
+      voice.on = true;
+      syncVoiceBtn();
+      setVoicePill('🎤 듣는 중... 레고손에서 "스톰" / "묠"', 'on');
+      return true;
+    } catch (e) {
+      voice.on = false; syncVoiceBtn();
+      setVoicePill('🎤 음성을 켤 수 없어요 — "스톰"/"묠" 버튼으로 소환!', 'warn');
+      return false;
+    }
+  }
+  function stopVoice() {
+    voice.on = false;
+    try { if (voice.rec) { var r = voice.rec; voice.rec = null; r.onend = null; r.onresult = null; r.onerror = null; r.stop(); } } catch (e) {}
+    syncVoiceBtn();
+    setVoicePill('🎤 음성 OFF — "스톰"/"묠" 버튼으로 소환', '');
+  }
+  function toggleVoice() { if (voice.on) { stopVoice(); return false; } return startVoice(); }
 
   function openHelp() {
     var s = $('helpSheet'), b = $('helpBackdrop');
@@ -324,6 +430,10 @@
     b = $('btnHelp2'); if (b) b.addEventListener('click', openHelp);
     b = $('btnHelpClose'); if (b) b.addEventListener('click', closeHelp);
     b = $('helpBackdrop'); if (b) b.addEventListener('click', closeHelp);
+    // v4: 🎤 음성 ON/OFF + 1탭 대체 소환 버튼
+    b = $('btnVoice'); if (b) b.addEventListener('click', function () { try { MPTH.audio.unlock(); } catch (e) {} toggleVoice(); });
+    b = $('btnVoiceStorm'); if (b) b.addEventListener('click', function () { try { MPTH.audio.unlock(); } catch (e) {} voiceHeard('스톰', true, true); });
+    b = $('btnVoiceMjo'); if (b) b.addEventListener('click', function () { try { MPTH.audio.unlock(); } catch (e) {} voiceHeard('묠', true, true); });
     try { if (safeStorage() && safeStorage().getItem('mpth.v1.muted') === '1') { MPTH.audio.setMuted(true); var sb = $('btnSound'); if (sb) sb.textContent = '🔇'; } } catch (e) {}
   }
 
@@ -364,6 +474,9 @@
     root.addEventListener('resize', resize);
     root.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
     document.addEventListener('visibilitychange', function () { lastTs = 0; });
+    voice.supported = !!voiceSR();
+    syncVoiceBtn();
+    setVoicePill(voice.supported ? '🎤 음성 OFF — "스톰"/"묠" 버튼 소환 가능' : '🎤 음성 미지원 — "스톰"/"묠" 버튼으로 소환!', '');
     refreshTitle();
     updateHud();
     running = true;
@@ -382,6 +495,12 @@
     setARBackdrop: function (v, instant) { game.setARBackdrop(v, instant); },
     setSlot: function (s) { return game.setSlot(s); },
     cycleSlot: function () { return game.cycleSlot(); },
+    // v4: 🎤 음성 소환 테스트·연동용
+    voice: {
+      start: startVoice, stop: stopVoice, toggle: toggleVoice, heard: voiceHeard,
+      get on() { return voice.on; }, get supported() { return voice.supported; }, get last() { return voice.lastRaw; },
+      get lastKind() { return voice.lastKind; }
+    },
     copyShareText: copyShareText,
     lastShareText: '',
     lastCopyOk: false,
