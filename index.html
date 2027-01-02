@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7e9fb">
-<meta name="description" content="PapanJoy — five family-made web games. Free to play in your browser, no login, no download.">
+<meta name="description" content="PapanJoy — seven family-made web games. Free to play in your browser, no login, no download.">
 <title>PapanJoy — Family-made web games</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23ffd3e8'/%3E%3Cpath d='M32 47s-15-8.6-15-19.2C17 22 21.4 18 26.3 18c2.5 0 4.6 1.2 5.7 3 1.1-1.8 3.2-3 5.7-3C42.6 18 47 22 47 27.8 47 38.4 32 47 32 47z' fill='%23f477b0'/%3E%3C/svg%3E">
 <style>
@@ -204,6 +204,7 @@
     color:var(--ink-deep);
   }
   .badge.ar{ background:#e4efff; color:#3c5a90; }
+  .badge.calm{ background:#ffe9d6; color:#8a4b35; }
   .game .desc{
     margin:8px 0 14px;
     font-size:clamp(14px, 3.4vw, 15px);
@@ -273,7 +274,7 @@
     <section class="more" aria-labelledby="more-games-title">
       <div class="section-head">
         <h2 id="more-games-title">More Games</h2>
-        <span class="section-note">4 more to play</span>
+        <span class="section-note">6 more to play</span>
       </div>
       <div class="game-grid">
 
@@ -641,6 +642,137 @@
             <div class="game-foot">
               <a class="cta sm" href="./real-hand-ar-battle/" aria-label="Play Real Hand AR Battle">▶&nbsp; Play Now</a>
               <span class="req"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.2-1.8A1.5 1.5 0 0 1 10.75 3.5h2.5a1.5 1.5 0 0 1 1.25.7L15.8 6h1.7A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg>Requires camera</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Blueberry -->
+        <article class="game">
+          <div class="banner">
+            <svg viewBox="0 0 400 168" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="bb-sky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#20124f"/>
+                  <stop offset=".52" stop-color="#43309a"/>
+                  <stop offset="1" stop-color="#7d6fd8"/>
+                </linearGradient>
+                <radialGradient id="bb-glow" cx=".28" cy=".32" r=".62">
+                  <stop offset="0" stop-color="#b9a4ff" stop-opacity=".5"/>
+                  <stop offset="1" stop-color="#b9a4ff" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="bb-berry" cx=".34" cy=".3" r=".8">
+                  <stop offset="0" stop-color="#8fb0ff"/>
+                  <stop offset=".42" stop-color="#4762e0"/>
+                  <stop offset="1" stop-color="#1c2a7a"/>
+                </radialGradient>
+                <radialGradient id="bb-berry2" cx=".36" cy=".3" r=".8">
+                  <stop offset="0" stop-color="#a9c0ff"/>
+                  <stop offset=".45" stop-color="#5a72ee"/>
+                  <stop offset="1" stop-color="#232f86"/>
+                </radialGradient>
+                <filter id="bb-blur" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="6"/>
+                </filter>
+              </defs>
+              <rect width="400" height="168" fill="url(#bb-sky)"/>
+              <rect width="400" height="168" fill="url(#bb-glow)"/>
+              <g fill="#ffffff" opacity=".8">
+                <circle cx="42" cy="26" r="1.6"/><circle cx="104" cy="44" r="1.1"/><circle cx="358" cy="30" r="1.4"/>
+                <circle cx="300" cy="18" r="1"/><circle cx="70" cy="130" r="1.2"/><circle cx="384" cy="92" r="1"/>
+              </g>
+              <g opacity=".72">
+                <circle cx="52" cy="70" r="12" fill="url(#bb-berry)"/>
+                <circle cx="340" cy="124" r="14" fill="url(#bb-berry)"/>
+                <circle cx="372" cy="62" r="10" fill="url(#bb-berry2)"/>
+              </g>
+              <!-- leaves -->
+              <path d="M198 54 C214 30 246 26 262 34 C248 54 222 64 198 54 Z" fill="#58c98c"/>
+              <path d="M196 56 C178 40 156 40 144 48 C160 62 180 66 196 56 Z" fill="#3fae74"/>
+              <!-- shadow and berries -->
+              <ellipse cx="182" cy="140" rx="82" ry="16" fill="#0f1a5c" opacity=".35" filter="url(#bb-blur)"/>
+              <circle cx="168" cy="92" r="38" fill="url(#bb-berry)"/>
+              <circle cx="232" cy="108" r="29" fill="url(#bb-berry2)"/>
+              <circle cx="214" cy="64" r="23" fill="url(#bb-berry2)"/>
+              <!-- calyx crowns -->
+              <path d="M168 50 l3.2 6.6 7.2 .9 -5.3 5 1.4 7.1 -6.5 -3.5 -6.5 3.5 1.4 -7.1 -5.3 -5 7.2 -.9 z" fill="#17226a" opacity=".9"/>
+              <path d="M214 38 l2.6 5.4 5.9 .8 -4.3 4.1 1.1 5.8 -5.3 -2.9 -5.3 2.9 1.1 -5.8 -4.3 -4.1 5.9 -.8 z" fill="#17226a" opacity=".9"/>
+              <path d="M232 77 l2.4 5 5.4 .7 -4 3.8 1 5.4 -4.8 -2.7 -4.8 2.7 1 -5.4 -4 -3.8 5.4 -.7 z" fill="#1a2570" opacity=".85"/>
+              <!-- glossy highlights -->
+              <ellipse cx="152" cy="76" rx="11" ry="6" fill="#ffffff" opacity=".5" transform="rotate(-32 152 76)"/>
+              <ellipse cx="205" cy="53" rx="6.6" ry="3.6" fill="#ffffff" opacity=".5" transform="rotate(-30 205 53)"/>
+              <ellipse cx="222" cy="98" rx="8" ry="4.4" fill="#ffffff" opacity=".45" transform="rotate(-30 222 98)"/>
+              <!-- sparkles -->
+              <g fill="#ffffff" opacity=".85">
+                <path d="M84 60 l2.2 5 5 2.2 -5 2.2 -2.2 5 -2.2 -5 -5 -2.2 5 -2.2 z"/>
+                <path d="M300 84 l1.8 4 4 1.8 -4 1.8 -1.8 4 -1.8 -4 -4 -1.8 4 -1.8 z"/>
+              </g>
+            </svg>
+          </div>
+          <div class="game-body">
+            <div class="row">
+              <h3>Blueberry</h3>
+              <span class="badge">Play in browser</span>
+            </div>
+            <p class="desc">Seven squishy blueberry mini-games — peel, squish, pop, basket, wash, stack, and dessert — plus a Random button that picks one for you.</p>
+            <div class="game-foot">
+              <a class="cta sm" href="./blueberry-mallang/" aria-label="Play Blueberry">▶&nbsp; Play Now</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Sagak Sagak -->
+        <article class="game">
+          <div class="banner">
+            <svg viewBox="0 0 400 168" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="sg-sky" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#fff0da"/>
+                  <stop offset=".34" stop-color="#ffd9b8"/>
+                  <stop offset=".66" stop-color="#f6bcc6"/>
+                  <stop offset="1" stop-color="#c3b2e8"/>
+                </linearGradient>
+                <radialGradient id="sg-sun" cx=".5" cy=".5" r=".5">
+                  <stop offset="0" stop-color="#fffdf4"/>
+                  <stop offset=".4" stop-color="#ffe6b8" stop-opacity=".9"/>
+                  <stop offset="1" stop-color="#ffd08a" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="sg-paper" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#fffaf0"/>
+                  <stop offset="1" stop-color="#f3e7d2"/>
+                </linearGradient>
+              </defs>
+              <rect width="400" height="168" fill="url(#sg-sky)"/>
+              <circle cx="318" cy="46" r="54" fill="url(#sg-sun)"/>
+              <circle cx="318" cy="46" r="15" fill="#fff6d6" opacity=".95"/>
+              <g fill="#ffffff" opacity=".38">
+                <circle cx="60" cy="34" r="9"/><circle cx="96" cy="112" r="13"/><circle cx="356" cy="126" r="10"/><circle cx="30" cy="134" r="6"/>
+              </g>
+              <!-- warm leaf sprig -->
+              <path d="M44 140 C56 116 84 108 100 112 C90 132 68 146 44 140 Z" fill="#8fb08c" opacity=".9"/>
+              <path d="M44 140 C62 128 80 120 100 112" fill="none" stroke="#5f7a63" stroke-width="2.4" stroke-linecap="round" opacity=".7"/>
+              <!-- hanji paper with pencil squiggle -->
+              <g transform="rotate(-5 190 96)">
+                <rect x="108" y="54" width="164" height="96" rx="12" fill="#7a4a34" opacity=".16"/>
+                <rect x="104" y="46" width="164" height="96" rx="12" fill="url(#sg-paper)"/>
+                <path d="M126 82 C142 64 158 100 176 82 S206 64 224 82 S246 98 252 84" fill="none" stroke="#9c5840" stroke-width="4.4" stroke-linecap="round"/>
+                <path d="M126 106 C144 92 160 118 178 104 S206 92 222 106" fill="none" stroke="#c98f6a" stroke-width="3.4" stroke-linecap="round" opacity=".8"/>
+                <path d="M126 124 h96" fill="none" stroke="#d9c3a8" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+              </g>
+              <!-- sparkles -->
+              <g fill="#ffffff" opacity=".85">
+                <path d="M96 30 l2.2 5 5 2.2 -5 2.2 -2.2 5 -2.2 -5 -5 -2.2 5 -2.2 z"/>
+                <path d="M344 98 l1.8 4 4 1.8 -4 1.8 -1.8 4 -1.8 -4 -4 -1.8 4 -1.8 z"/>
+              </g>
+            </svg>
+          </div>
+          <div class="game-body">
+            <div class="row">
+              <h3>Sagak Sagak</h3>
+              <span class="badge calm">ASMR · No camera</span>
+            </div>
+            <p class="desc">11 ASMR &amp; healing mini-games — paper writing, zen sand, tapping, rainy window, chocolate, fruit peeling, memory, film, pranks, fruit catch, and sledding. Camera not required.</p>
+            <div class="game-foot">
+              <a class="cta sm" href="./sagak-sagak/" aria-label="Play Sagak Sagak">▶&nbsp; Play Now</a>
             </div>
           </div>
         </article>

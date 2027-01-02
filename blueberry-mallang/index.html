@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FFF9F2">
+<meta name="color-scheme" content="light">
+<title>블루베리</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="ic-brand" viewBox="0 0 24 24">
+      <path d="M12 8.2 10.4 5.1l2.5.8 1-2.5.9 2.5 2.5-.6-1.8 3" fill="currentColor"/>
+      <circle cx="12" cy="14.2" r="7.6" fill="currentColor"/>
+      <ellipse cx="9.2" cy="11.8" rx="2.3" ry="1.4" fill="#fff" opacity=".62" transform="rotate(-35 9.2 11.8)"/>
+    </symbol>
+    <symbol id="ic-peel" viewBox="0 0 24 24">
+      <circle cx="11" cy="13.8" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M8.6 7.6c1.7-1.1 4.2-.9 5.8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M17.6 8.4c2-1.7 4.4-.6 4 1.1-.4 1.4-2.3 1.5-2.7.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M7.6 12.4c1.2-.6 2.4-.4 3.4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".55"/>
+    </symbol>
+    <symbol id="ic-squish" viewBox="0 0 24 24">
+      <path d="M12 4.4c4.7 0 8.1 3.4 8.1 7.9 0 4.7-3.4 7.5-8.1 7.5s-8.1-2.8-8.1-7.5c0-4.5 3.4-7.9 8.1-7.9Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M8.2 12.3c.4-1 1.8-1 2.2 0M13.6 12.3c.4-1 1.8-1 2.2 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M10.4 14.8c.9 1 2.3 1 3.2 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-pop" viewBox="0 0 24 24">
+      <circle cx="8.8" cy="15" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M7.2 11.6c.9-.9 2.1-1 3-.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".6"/>
+      <circle cx="17.4" cy="7" r="2.9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M16.4 14.3l.8 1.5 1.7.2-1.2 1.1.3 1.7-1.6-.8-1.5.8.3-1.7-1.2-1.1 1.7-.2z" fill="currentColor"/>
+    </symbol>
+    <symbol id="ic-basket" viewBox="0 0 24 24">
+      <circle cx="12" cy="6" r="2.6" fill="currentColor"/>
+      <path d="M4 10.4h16l-1.9 7.8c-.2.9-1 1.4-1.9 1.4H7.8c-.9 0-1.7-.5-1.9-1.4L4 10.4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M5.8 14.3h12.4M6.9 17.6h10.2M9.4 13.6v5.2M14.6 13.6v5.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".65"/>
+    </symbol>
+    <symbol id="ic-wash" viewBox="0 0 24 24">
+      <path d="M3.6 11.4h16.8c-.4 4.6-3.4 7.4-8.4 7.4s-8-2.8-8.4-7.4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M5.6 11.4c1-.9 2.1-.9 3.1 0s2.1.9 3.1 0 2.1-.9 3.1 0 2.1.9 3.1 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
+      <circle cx="8.8" cy="6" r="2.1" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <circle cx="14.8" cy="4.8" r="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    </symbol>
+    <symbol id="ic-stack" viewBox="0 0 24 24">
+      <circle cx="12" cy="15.6" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <circle cx="12" cy="10.6" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <circle cx="12" cy="5.8" r="2.7" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M3.4 19.8h17.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-dessert" viewBox="0 0 24 24">
+      <path d="M5 13.6h14l-1.4 4.1c-.3.8-.9 1.2-1.7 1.2H8.1c-.8 0-1.4-.4-1.7-1.2L5 13.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M5 13.6c0-1.2 3.1-2 7-2s7 .8 7 2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <circle cx="9.4" cy="8.8" r="1.9" fill="currentColor"/>
+      <circle cx="14.2" cy="8.4" r="1.7" fill="currentColor"/>
+      <path d="M11.6 10.4c-1.3-.9-1.4-2.5-.3-3.6 1 1 1.1 2.6.3 3.6Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="ic-random" viewBox="0 0 24 24">
+      <rect x="3.3" y="6.8" width="14.2" height="14.2" rx="3.6" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.8"/>
+      <circle cx="7.3" cy="10.8" r="1.28" fill="currentColor"/>
+      <circle cx="10.4" cy="13.9" r="1.28" fill="currentColor"/>
+      <circle cx="13.5" cy="17" r="1.28" fill="currentColor"/>
+      <path d="M18.9 2.2c.44 2.4 1.56 3.52 3.96 3.96-2.4.44-3.52 1.56-3.96 3.96-.44-2.4-1.56-3.52-3.96-3.96 2.4-.44 3.52-1.56 3.96-3.96Z" fill="currentColor"/>
+      <circle cx="15.2" cy="2.9" r="1" fill="currentColor" opacity=".6"/>
+    </symbol>
+    <symbol id="ic-new" viewBox="0 0 24 24">
+      <path d="M19.2 12a7.2 7.2 0 1 1-2.2-5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+      <path d="M19.5 4.4v3.9h-3.9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-camera" viewBox="0 0 24 24">
+      <path d="M4 8.6c0-1 .8-1.8 1.8-1.8h2.1l1.1-1.7h6l1.1 1.7h2.1c1 0 1.8.8 1.8 1.8v8c0 1-.8 1.8-1.8 1.8H5.8c-1 0-1.8-.8-1.8-1.8v-8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      <circle cx="12" cy="12.6" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    </symbol>
+    <symbol id="ic-speaker" viewBox="0 0 24 24">
+      <path d="M4.4 9.6h3.2L12 6v12l-4.4-3.6H4.4z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M14.8 9.4a3.8 3.8 0 0 1 0 5.2M17.2 7.1a7.1 7.1 0 0 1 0 9.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-mute" viewBox="0 0 24 24">
+      <path d="M4.4 9.6h3.2L12 6v12l-4.4-3.6H4.4z" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M4.6 4.6l14.8 14.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24">
+      <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <!-- dessert tray icons -->
+    <symbol id="ic-tart" viewBox="0 0 24 24">
+      <path d="M4.4 12.6h15.2l-1.6 5.5c-.2.7-.9 1.1-1.6 1.1H7.6c-.7 0-1.4-.4-1.6-1.1l-1.6-5.5Z" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <ellipse cx="12" cy="12.6" rx="7.6" ry="2.7" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M8.2 14.6l-.5 3.7M12 15v3.7M15.8 14.6l.5 3.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".6"/>
+    </symbol>
+    <symbol id="ic-yogurt" viewBox="0 0 24 24">
+      <path d="M4.6 10.8h14.8c-.5 4.6-3.1 7.4-7.4 7.4s-6.9-2.8-7.4-7.4Z" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <ellipse cx="12" cy="10.8" rx="7.4" ry="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M9 8.6c1 .8 2 .8 3 0s2-.8 3 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-pancake" viewBox="0 0 24 24">
+      <ellipse cx="12" cy="16.6" rx="7.6" ry="2.8" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.7"/>
+      <ellipse cx="12" cy="13.4" rx="7.2" ry="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <ellipse cx="12" cy="10.4" rx="6.6" ry="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <rect x="10.5" y="6.4" width="3.2" height="2.6" rx="0.8" fill="currentColor"/>
+    </symbol>
+    <symbol id="ic-cream" viewBox="0 0 24 24">
+      <path d="M12 4.6c2 1.5 3.2 3.4 3.6 5.4 1.6.6 2.6 1.8 2.6 3.3 0 2.6-2.7 4.5-6.2 4.5s-6.2-1.9-6.2-4.5c0-1.5 1-2.7 2.6-3.3.4-2 1.6-3.9 3.6-5.4Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M9 12.8c1 .8 2 .8 3 0s2-.8 3 0M9.6 15.8c1.5 1 3.3 1 4.8 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-berry" viewBox="0 0 24 24">
+      <path d="M12 8.6 10.7 6l2.2.7.8-2.2.8 2.2 2.2-.5-1.6 2.6" fill="currentColor"/>
+      <circle cx="12" cy="14.4" r="7" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.7"/>
+      <ellipse cx="9.2" cy="12.2" rx="2.1" ry="1.3" fill="currentColor" opacity=".45" transform="rotate(-35 9.2 12.2)"/>
+    </symbol>
+    <symbol id="ic-syrup" viewBox="0 0 24 24">
+      <path d="M12 4.4c3 3.6 5.2 6.5 5.2 9.2a5.2 5.2 0 0 1-10.4 0c0-2.7 2.2-5.6 5.2-9.2Z" fill="currentColor" fill-opacity=".2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M9.6 13.8c0 1.4.8 2.4 2 2.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-mint" viewBox="0 0 24 24">
+      <path d="M4.8 19.2c-.8-6.8 3.4-12.2 14.4-14.4 1.6 10.4-3.4 15.2-10 15.2-1.8 0-3.4-.3-4.4-.8Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M5.8 18.2c3.6-3.8 7-6.6 11.2-8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <svg class="brand-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-brand"/></svg>
+      <h1 id="appTitle" data-ko="블루베리" data-en="Blueberry">블루베리</h1>
+    </div>
+    <div class="tools">
+      <button id="btnVol" class="tbtn" type="button" data-level="2" data-ko-aria="소리 크기" data-en-aria="Volume" aria-label="소리 크기">
+        <span class="volbars" aria-hidden="true"><i></i><i></i><i></i></span>
+      </button>
+      <button id="btnMute" class="tbtn" type="button" data-ko-aria="소리 끄기" data-en-aria="Mute" aria-label="소리 끄기">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use id="muteUse" href="#ic-speaker"/></svg>
+      </button>
+      <button id="btnSnap" class="tbtn" type="button" data-ko-aria="스냅샷" data-en-aria="Snapshot" aria-label="스냅샷">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-camera"/></svg>
+      </button>
+      <button id="btnLang" class="tbtn lang" type="button" aria-label="Switch to English">EN</button>
+    </div>
+  </header>
+
+  <main id="stageWrap">
+    <canvas id="stage" aria-label="블루베리 놀이터"></canvas>
+    <div id="gameBar" class="gamebar hidden">
+      <span id="gameName" class="gname"></span>
+      <span id="countChip" class="countchip hidden" aria-live="off"></span>
+      <span class="gspacer"></span>
+      <button id="btnRetry" class="chipbtn" type="button" data-ko-aria="다시하기" data-en-aria="Restart" aria-label="다시하기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-new"/></svg>
+        <span data-ko="다시하기" data-en="Retry">다시하기</span>
+      </button>
+      <button id="btnQuit" class="chipbtn" type="button" data-ko-aria="그만하기" data-en-aria="Quit game" aria-label="그만하기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-close"/></svg>
+        <span data-ko="그만하기" data-en="Quit">그만하기</span>
+      </button>
+    </div>
+    <div id="hint" class="hint hidden" aria-live="off"></div>
+    <div id="tray" class="tray hidden" role="toolbar" data-ko-aria="디저트 도구" data-en-aria="Dessert tools" aria-label="디저트 도구">
+      <button class="traybtn basebtn" type="button" data-base="tart" data-ko-aria="타르트" data-en-aria="Tart" aria-label="타르트">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-tart"/></svg>
+      </button>
+      <button class="traybtn basebtn" type="button" data-base="yogurt" data-ko-aria="요거트볼" data-en-aria="Yogurt bowl" aria-label="요거트볼">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-yogurt"/></svg>
+      </button>
+      <button class="traybtn basebtn" type="button" data-base="pancake" data-ko-aria="팬케이크" data-en-aria="Pancake" aria-label="팬케이크">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-pancake"/></svg>
+      </button>
+      <span class="traysep" aria-hidden="true"></span>
+      <button class="traybtn toolbtn" type="button" data-tool="cream" data-ko-aria="휘핑크림" data-en-aria="Whipped cream" aria-label="휘핑크림">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-cream"/></svg>
+      </button>
+      <button class="traybtn toolbtn" type="button" data-tool="berry" data-ko-aria="블루베리" data-en-aria="Blueberry" aria-label="블루베리">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-berry"/></svg>
+      </button>
+      <button class="traybtn toolbtn" type="button" data-tool="syrup" data-ko-aria="시럽" data-en-aria="Syrup" aria-label="시럽">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-syrup"/></svg>
+      </button>
+      <button class="traybtn toolbtn" type="button" data-tool="mint" data-ko-aria="민트와 스프링클" data-en-aria="Mint & sprinkles" aria-label="민트와 스프링클">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-mint"/></svg>
+      </button>
+    </div>
+    <div id="syrupPal" class="syruppal hidden" role="group" data-ko-aria="시럽 색과 그라데이션 고르기" data-en-aria="Syrup color and gradient" aria-label="시럽 색과 그라데이션 고르기">
+      <button class="swatchbtn sel" type="button" data-syrup="purple" data-ko-aria="보라 시럽" data-en-aria="Purple syrup" aria-label="보라 시럽" aria-pressed="true"><span class="swdot" aria-hidden="true"></span></button>
+      <button class="swatchbtn" type="button" data-syrup="blue" data-ko-aria="파랑 시럽" data-en-aria="Blue syrup" aria-label="파랑 시럽" aria-pressed="false"><span class="swdot" aria-hidden="true"></span></button>
+      <button class="swatchbtn" type="button" data-syrup="yellow" data-ko-aria="노랑 시럽" data-en-aria="Yellow syrup" aria-label="노랑 시럽" aria-pressed="false"><span class="swdot" aria-hidden="true"></span></button>
+      <button class="swatchbtn" type="button" data-syrup="white" data-ko-aria="하양 시럽" data-en-aria="White syrup" aria-label="하양 시럽" aria-pressed="false"><span class="swdot" aria-hidden="true"></span></button>
+      <button class="swatchbtn" type="button" data-syrup="green" data-ko-aria="초록 시럽" data-en-aria="Green syrup" aria-label="초록 시럽" aria-pressed="false"><span class="swdot" aria-hidden="true"></span></button>
+      <button class="swatchbtn" type="button" data-syrup="beige" data-ko-aria="베이지 시럽" data-en-aria="Beige syrup" aria-label="베이지 시럽" aria-pressed="false"><span class="swdot" aria-hidden="true"></span></button>
+      <button id="syrupGradBtn" class="gradbtn" type="button" data-ko-aria="그라데이션 시럽" data-en-aria="Gradient syrup" aria-label="그라데이션 시럽" aria-pressed="false"><span class="gradico" aria-hidden="true"></span><span class="gradlbl" data-ko="단색" data-en="Solid">단색</span></button>
+    </div>
+    <div id="home" class="home hidden">
+      <div class="home-card">
+        <div class="home-top">
+          <svg class="home-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-brand"/></svg>
+          <h2 data-ko="무엇을 하고 놀까요?" data-en="What shall we play?">무엇을 하고 놀까요?</h2>
+        </div>
+        <p class="home-sub" data-ko="놀 거리를 톡 눌러 골라요" data-en="Tap a game to start">놀 거리를 톡 눌러 골라요</p>
+        <div class="home-grid">
+          <button class="homebtn" type="button" data-st="peel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-peel"/></svg>
+            <span data-ko="껍질 까기" data-en="Peeling">껍질 까기</span>
+          </button>
+          <button class="homebtn" type="button" data-st="squish">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-squish"/></svg>
+            <span data-ko="말랑이" data-en="Squish">말랑이</span>
+          </button>
+          <button class="homebtn" type="button" data-st="pop">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-pop"/></svg>
+            <span data-ko="톡톡 터트리기" data-en="Pop">톡톡 터트리기</span>
+          </button>
+          <button class="homebtn" type="button" data-st="basket">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-basket"/></svg>
+            <span data-ko="바구니" data-en="Basket">바구니</span>
+          </button>
+          <button class="homebtn" type="button" data-st="wash">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-wash"/></svg>
+            <span data-ko="씻기" data-en="Wash">씻기</span>
+          </button>
+          <button class="homebtn" type="button" data-st="stack">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-stack"/></svg>
+            <span data-ko="쌓기" data-en="Stack">쌓기</span>
+          </button>
+          <button class="homebtn" type="button" data-st="dessert">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-dessert"/></svg>
+            <span data-ko="디저트" data-en="Dessert">디저트</span>
+          </button>
+          <button class="homebtn homebtn-rnd" id="btnRandom" type="button" data-random="1" data-ko-aria="랜덤으로 아무거나 시작" data-en-aria="Start a random game" aria-label="랜덤으로 아무거나 시작">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-random"/></svg>
+            <span data-ko="랜덤" data-en="Random">랜덤</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="stackWin" class="stackwin hidden" role="dialog" aria-modal="true" aria-labelledby="stackWinTitle">
+      <div class="stackwin-card">
+        <button id="stackWinClose" class="stackwin-x" type="button" data-ko-aria="닫기" data-en-aria="Close" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-close"/></svg>
+        </button>
+        <svg class="stackwin-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-berry"/></svg>
+        <h2 id="stackWinTitle" data-ko="성공!" data-en="You did it!">성공!</h2>
+        <p class="stackwin-msg" data-ko="블루베리 탑을 다 쌓았어요!" data-en="You built the blueberry tower!">블루베리 탑을 다 쌓았어요!</p>
+        <p id="stackWinCount" class="stackwin-count"></p>
+        <div class="stackwin-btns">
+          <button id="stackWinRetry" class="winbtn primary" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-new"/></svg>
+            <span data-ko="다시하기" data-en="Retry">다시하기</span>
+          </button>
+          <button id="stackWinQuit" class="winbtn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-close"/></svg>
+            <span data-ko="그만하기" data-en="Quit">그만하기</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div id="washWin" class="stackwin hidden" role="dialog" aria-modal="true" aria-labelledby="washWinTitle">
+      <div class="stackwin-card">
+        <button id="washWinClose" class="stackwin-x" type="button" data-ko-aria="닫기" data-en-aria="Close" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-close"/></svg>
+        </button>
+        <svg class="stackwin-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-wash"/></svg>
+        <h2 id="washWinTitle" data-ko="성공!" data-en="You did it!">성공!</h2>
+        <p class="stackwin-msg" data-ko="블루베리를 반짝반짝 다 씻었어요!" data-en="You washed every blueberry sparkling clean!">블루베리를 반짝반짝 다 씻었어요!</p>
+        <div class="stackwin-btns">
+          <button id="washWinRetry" class="winbtn primary" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-new"/></svg>
+            <span data-ko="다시하기" data-en="Retry">다시하기</span>
+          </button>
+          <button id="washWinQuit" class="winbtn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-close"/></svg>
+            <span data-ko="그만하기" data-en="Quit">그만하기</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <nav id="bottombar" data-ko-aria="놀이터 고르기" data-en-aria="Play stations" aria-label="놀이터 고르기">
+    <button class="stbtn" type="button" data-st="peel" data-ko-aria="껍질 까기" data-en-aria="Peel" aria-label="껍질 까기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-peel"/></svg>
+      <span class="lbl" data-ko="까기" data-en="Peel">까기</span>
+    </button>
+    <button class="stbtn" type="button" data-st="squish" data-ko-aria="말랑이 꾹꾹이" data-en-aria="Squish" aria-label="말랑이 꾹꾹이">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-squish"/></svg>
+      <span class="lbl" data-ko="말랑이" data-en="Squish">말랑이</span>
+    </button>
+    <button class="stbtn" type="button" data-st="pop" data-ko-aria="톡톡 터트리기" data-en-aria="Pop" aria-label="톡톡 터트리기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-pop"/></svg>
+      <span class="lbl" data-ko="톡톡" data-en="Pop">톡톡</span>
+    </button>
+    <button class="stbtn" type="button" data-st="basket" data-ko-aria="바구니에 쏙 담기" data-en-aria="Basket" aria-label="바구니에 쏙 담기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-basket"/></svg>
+      <span class="lbl" data-ko="바구니" data-en="Basket">바구니</span>
+    </button>
+    <button class="stbtn" type="button" data-st="wash" data-ko-aria="블루베리 씻기" data-en-aria="Wash" aria-label="블루베리 씻기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-wash"/></svg>
+      <span class="lbl" data-ko="씻기" data-en="Wash">씻기</span>
+    </button>
+    <button class="stbtn" type="button" data-st="stack" data-ko-aria="블루베리 쌓기" data-en-aria="Stack" aria-label="블루베리 쌓기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-stack"/></svg>
+      <span class="lbl" data-ko="쌓기" data-en="Stack">쌓기</span>
+    </button>
+    <button class="stbtn" type="button" data-st="dessert" data-ko-aria="디저트 공방" data-en-aria="Dessert" aria-label="디저트 공방">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-dessert"/></svg>
+      <span class="lbl" data-ko="디저트" data-en="Dessert">디저트</span>
+    </button>
+  </nav>
+</div>
+
+<div id="snapModal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="snap-card">
+    <button id="snapClose" class="snap-x" type="button" data-ko-aria="닫기" data-en-aria="Close" aria-label="닫기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-close"/></svg>
+    </button>
+    <img id="snapImg" alt="">
+    <div id="snapCap" class="snap-cap"></div>
+    <a id="snapSave" class="snap-save" download="blueberry.png" href="#">
+      <span data-ko="사진 저장" data-en="Save photo">사진 저장</span>
+    </a>
+  </div>
+</div>
+
+<script src="draw.js"></script>
+<script src="audio.js"></script>
+<script src="app.js"></script>
+<script src="s-peel.js"></script>
+<script src="s-squish.js"></script>
+<script src="s-pop.js"></script>
+<script src="s-basket.js"></script>
+<script src="s-wash.js"></script>
+<script src="s-stack.js"></script>
+<script src="s-dessert.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>

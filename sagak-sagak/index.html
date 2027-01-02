@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2c221a">
+<title>사각사각</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- 배경: 감성 CSS 그라데이션 2종 (소프트 블러층 + 선명한 층 교차 페이드) + 따뜻한 필름 워시 -->
+<div id="bg" aria-hidden="true" data-active="1">
+  <div id="bgSoft1" class="bg-soft" data-bg="1"></div>
+  <div id="bgClear1" class="bg-clear" data-bg="1"></div>
+  <div id="bgSoft2" class="bg-soft" data-bg="2"></div>
+  <div id="bgClear2" class="bg-clear" data-bg="2"></div>
+  <div id="bgVeil"></div>
+  <div id="bgWash"></div>
+</div>
+
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <h1>사각사각</h1>
+      <p class="sub">어른을 위한 조용한 사운드</p>
+    </div>
+    <div class="top-tools">
+      <div class="seg seg-view" id="viewSeg" role="group" aria-label="보기 방식">
+        <button type="button" class="seg-btn" data-view="2d" aria-pressed="true">2D</button>
+        <button type="button" class="seg-btn" data-view="3d" aria-pressed="false">3D</button>
+      </div>
+      <div class="seg seg-bg" id="bgSeg" role="group" aria-label="배경">
+        <button type="button" class="seg-btn" data-bg="1" aria-pressed="true">배경 1</button>
+        <button type="button" class="seg-btn" data-bg="2" aria-pressed="false">배경 2</button>
+      </div>
+      <button id="btnSound" class="icon-btn" type="button" aria-pressed="false" aria-label="소리 끄기">🔔</button>
+    </div>
+  </header>
+
+  <main id="panel">
+    <nav id="tabs" role="tablist" aria-label="사각사각 모드">
+      <button class="tab" type="button" role="tab" data-mode="paper" aria-selected="true"><span class="tab-ico">✍️</span><span class="tab-txt">종이</span></button>
+      <button class="tab" type="button" role="tab" data-mode="sand" aria-selected="false"><span class="tab-ico">🪨</span><span class="tab-txt">모래</span></button>
+      <button class="tab" type="button" role="tab" data-mode="tap" aria-selected="false"><span class="tab-ico">🪵</span><span class="tab-txt">태핑</span></button>
+      <button class="tab" type="button" role="tab" data-mode="rain" aria-selected="false"><span class="tab-ico">🌧️</span><span class="tab-txt">빗소리</span></button>
+      <button class="tab" type="button" role="tab" data-mode="choco" aria-selected="false"><span class="tab-ico">🍫</span><span class="tab-txt">초콜릿</span></button>
+      <button class="tab" type="button" role="tab" data-mode="berry" aria-selected="false"><span class="tab-ico">🍊</span><span class="tab-txt">과일</span></button>
+      <button class="tab" type="button" role="tab" data-mode="memory" aria-selected="false"><span class="tab-ico">🃏</span><span class="tab-txt">메모리</span></button>
+      <button class="tab" type="button" role="tab" data-mode="film" aria-selected="false"><span class="tab-ico">📱</span><span class="tab-txt">필름</span></button>
+      <button class="tab" type="button" role="tab" data-mode="prank" aria-selected="false"><span class="tab-ico">🤪</span><span class="tab-txt">장난</span></button>
+      <button class="tab" type="button" role="tab" data-mode="catch" aria-selected="false"><span class="tab-ico">🧺</span><span class="tab-txt">과일받기</span></button>
+      <button class="tab" type="button" role="tab" data-mode="sled" aria-selected="false"><span class="tab-ico">🛷</span><span class="tab-txt">썰매타기</span></button>
+    </nav>
+
+    <section id="stageWrap" aria-label="사각사각 무대">
+      <div id="scene" data-view="2d" data-mode="paper">
+        <div id="plane">
+          <div class="slab slab-bottom" aria-hidden="true"></div>
+          <div class="slab slab-right" aria-hidden="true"></div>
+          <canvas id="stage"></canvas>
+          <canvas id="fx"></canvas>
+        </div>
+      </div>
+      <div id="caption" aria-live="polite"><span id="captionTxt">종이 쓰기</span></div>
+      <div id="timerBadge" hidden><span aria-hidden="true">⏳</span> <span id="timerText">05:00</span></div>
+      <div id="chocoBadge" hidden><span aria-hidden="true">🍫</span> <span id="chocoText">한 조각도 안 먹었어요</span></div>
+      <div id="berryBadge" hidden><span aria-hidden="true">🧺</span> <span id="berryText">그릇 0알 · ×1 · 0점</span></div>
+      <div id="memoryBadge" hidden><span aria-hidden="true">🃏</span> <span id="memoryText">시도 0 · 00:00</span></div>
+      <div id="filmBadge" hidden><span id="filmText">1단계 · 먼지를 닦아 주세요</span></div>
+      <div id="catchBadge" hidden><span aria-hidden="true">🧺</span> <span id="catchText">0점 · ×1 · 콤보 0</span></div>
+      <div id="sledBadge" hidden><span aria-hidden="true">🛷</span> <span id="sledText">0m · 0점 · ❤❤❤</span></div>
+    </section>
+
+    <section id="bars">
+      <!-- ✍️ 종이 쓰기 -->
+      <div class="bar" data-bar="paper">
+        <div class="chips chips-tools6" role="group" aria-label="필기도구">
+          <button type="button" class="chip" data-pen="pencil">연필</button>
+          <button type="button" class="chip" data-pen="fountain">만년필</button>
+          <button type="button" class="chip" data-pen="brush">붓</button>
+          <button type="button" class="chip" data-pen="marker">사인펜</button>
+          <button type="button" class="chip" data-pen="crayon">크레파스</button>
+          <button type="button" class="chip" data-pen="eraser">지우개</button>
+        </div>
+        <!-- 크레파스를 골랐을 때만 나타나는 색깔 칩 7종 -->
+        <div class="crayon-row" id="crayonRow" hidden>
+          <div class="crayon-swatches" role="group" aria-label="크레파스 색깔">
+            <button type="button" class="swatch" data-crayon="red" aria-pressed="false" aria-label="빨강 크레파스" style="--sw:#c9342e"><span class="sw-dot"></span><span class="sw-txt">빨강</span></button>
+            <button type="button" class="swatch" data-crayon="orange" aria-pressed="false" aria-label="주황 크레파스" style="--sw:#e07a24"><span class="sw-dot"></span><span class="sw-txt">주황</span></button>
+            <button type="button" class="swatch" data-crayon="yellow" aria-pressed="false" aria-label="노랑 크레파스" style="--sw:#d9a81e"><span class="sw-dot"></span><span class="sw-txt">노랑</span></button>
+            <button type="button" class="swatch" data-crayon="green" aria-pressed="false" aria-label="초록 크레파스" style="--sw:#3f8f4e"><span class="sw-dot"></span><span class="sw-txt">초록</span></button>
+            <button type="button" class="swatch" data-crayon="sky" aria-pressed="false" aria-label="하늘 크레파스" style="--sw:#3f8fd0"><span class="sw-dot"></span><span class="sw-txt">하늘</span></button>
+            <button type="button" class="swatch" data-crayon="purple" aria-pressed="false" aria-label="보라 크레파스" style="--sw:#7a4fa8"><span class="sw-dot"></span><span class="sw-txt">보라</span></button>
+            <button type="button" class="swatch" data-crayon="brown" aria-pressed="true" aria-label="갈색 크레파스" style="--sw:#5a3d2e"><span class="sw-dot"></span><span class="sw-txt">갈색</span></button>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="chips chips-tone" role="group" aria-label="종이 종류">
+            <button type="button" class="chip chip-sm" data-tone="hanji">한지</button>
+            <button type="button" class="chip chip-sm" data-tone="kraft">크라프트</button>
+            <button type="button" class="chip chip-sm" data-tone="ivory">미색 노트</button>
+          </div>
+          <button type="button" class="act-btn" id="btnClearPaper">새 종이</button>
+        </div>
+      </div>
+
+      <!-- 🪨 모래 빗기 -->
+      <div class="bar" data-bar="sand" hidden>
+        <div class="chips" role="group" aria-label="모래 도구">
+          <button type="button" class="chip" data-sand="finger">👆 손가락</button>
+          <button type="button" class="chip" data-sand="rake">🪮 나무 갈퀴</button>
+          <button type="button" class="chip" data-sand="shell">🐚 조개</button>
+          <button type="button" class="chip" data-sand="comb">🪮 빗살 도장</button>
+        </div>
+        <div class="bar-row">
+          <p class="bar-hint">끌면 결이 새겨져요 · 도구마다 결 모양과 소리가 달라요 · 조약돌은 톡!</p>
+          <button type="button" class="act-btn" id="btnResetSand">평평하게</button>
+        </div>
+      </div>
+
+      <!-- 🪵 태핑 -->
+      <div class="bar bar-tap" data-bar="tap" hidden>
+        <div class="chips" role="group" aria-label="태핑 도구">
+          <button type="button" class="chip" data-taptool="hand" aria-pressed="true">👋 손으로 탭</button>
+          <button type="button" class="chip" data-taptool="hammer" aria-pressed="false">🔨 망치</button>
+          <button type="button" class="chip" data-taptool="axe" aria-pressed="false">🪓 도끼</button>
+        </div>
+        <div class="bar-row">
+          <p class="bar-hint bar-hint-grow" id="tapHint">물건을 톡 두드려 보세요 — 살아서 살짝 움직여요</p>
+          <button type="button" class="act-btn" id="btnResetDesk">새로 놓기</button>
+        </div>
+      </div>
+
+      <!-- 🌧️ 빗소리·차 따르기 -->
+      <div class="bar bar-rain" data-bar="rain" hidden>
+        <div class="presets" role="group" aria-label="분위기 프리셋">
+          <button type="button" class="preset" data-preset="rainy-night">🌙 비 오는 밤</button>
+          <button type="button" class="preset" data-preset="quiet-study">📖 조용한 서재</button>
+          <button type="button" class="preset" data-preset="warm-teahouse">🫖 따뜻한 찻집</button>
+        </div>
+        <div class="mix-grid">
+          <label class="mix-row"><span class="mix-ico" aria-hidden="true">🌧️</span><span class="mix-lbl">빗소리</span><input type="range" data-ch="rain" min="0" max="100" step="1" aria-label="빗소리 세기"></label>
+          <label class="mix-row"><span class="mix-ico" aria-hidden="true">🔥</span><span class="mix-lbl">벽난로</span><input type="range" data-ch="fire" min="0" max="100" step="1" aria-label="벽난로 장작 세기"></label>
+          <label class="mix-row"><span class="mix-ico" aria-hidden="true">🍃</span><span class="mix-lbl">바람</span><input type="range" data-ch="wind" min="0" max="100" step="1" aria-label="부드러운 바람 세기"></label>
+          <label class="mix-row"><span class="mix-ico" aria-hidden="true">💧</span><span class="mix-lbl">계곡물</span><input type="range" data-ch="stream" min="0" max="100" step="1" aria-label="계곡 물소리 세기"></label>
+          <label class="mix-row"><span class="mix-ico" aria-hidden="true">🦗</span><span class="mix-lbl">귀뚜라미</span><input type="range" data-ch="cricket" min="0" max="100" step="1" aria-label="밤 귀뚜라미 세기"></label>
+          <label class="mix-row"><span class="mix-ico" aria-hidden="true">🍵</span><span class="mix-lbl">차 따르기</span><input type="range" data-ch="tea" min="0" max="100" step="1" aria-label="따뜻한 차 따르기 세기"></label>
+        </div>
+        <div class="rain-foot">
+          <div class="seg timer-seg" role="group" aria-label="힐링 타이머">
+            <button type="button" class="seg-btn" data-timer="5">5분</button>
+            <button type="button" class="seg-btn" data-timer="10">10분</button>
+            <button type="button" class="seg-btn" data-timer="15">15분</button>
+            <button type="button" class="seg-btn" data-timer="0">무제한</button>
+          </div>
+          <button type="button" class="act-btn breath-btn" id="btnBreath" aria-pressed="false">호흡 4-4-4</button>
+        </div>
+      </div>
+
+      <!-- 🍫 초콜릿 먹기 -->
+      <div class="bar bar-choco" data-bar="choco" hidden>
+        <div class="chips chips-choco" role="group" aria-label="초콜릿 종류">
+          <button type="button" class="chip chip-xs" data-choco="dark" aria-pressed="true">다크</button>
+          <button type="button" class="chip chip-xs" data-choco="milk" aria-pressed="false">밀크</button>
+          <button type="button" class="chip chip-xs" data-choco="white" aria-pressed="false">화이트</button>
+          <button type="button" class="chip chip-xs" data-choco="crunch" aria-pressed="false">크런치</button>
+          <button type="button" class="chip chip-xs" data-choco="strawberry" aria-pressed="false">딸기</button>
+          <button type="button" class="chip chip-xs" data-choco="matcha" aria-pressed="false">말차</button>
+          <button type="button" class="chip chip-xs" data-choco="almond" aria-pressed="false">아몬드</button>
+          <button type="button" class="chip chip-xs" data-choco="cookie" aria-pressed="false">쿠앤크</button>
+        </div>
+        <div class="bar-row">
+          <p class="bar-hint">포일을 벗기고 · 딱 부러뜨리고 · 아삭 베어 물어요</p>
+          <button type="button" class="act-btn" id="btnResetChoco">새 초콜릿</button>
+        </div>
+      </div>
+
+      <!-- 🍊 과일 껍질 까기 (블루베리 4종 + 귤·사과·키위·바나나·복숭아 5종) -->
+      <div class="bar bar-berry bar-fruit" data-bar="berry" hidden>
+        <div class="chips chips-fruit" role="group" aria-label="과일 종류">
+          <button type="button" class="chip chip-xs" data-berry="tangerine" aria-pressed="false">귤</button>
+          <button type="button" class="chip chip-xs" data-berry="apple" aria-pressed="false">사과</button>
+          <button type="button" class="chip chip-xs" data-berry="kiwi" aria-pressed="false">키위</button>
+          <button type="button" class="chip chip-xs" data-berry="banana" aria-pressed="false">바나나</button>
+          <button type="button" class="chip chip-xs" data-berry="peach" aria-pressed="false">복숭아</button>
+          <button type="button" class="chip chip-xs" data-berry="classic" aria-pressed="true">일반</button>
+          <button type="button" class="chip chip-xs" data-berry="jumbo" aria-pressed="false">점보 킹</button>
+          <button type="button" class="chip chip-xs" data-berry="gold" aria-pressed="false">골드 허니</button>
+          <button type="button" class="chip chip-xs" data-berry="ice" aria-pressed="false">아이스 서리</button>
+        </div>
+        <div class="bar-row">
+          <p class="bar-hint bar-hint-grow" id="berryHint">꼭지를 뾱! · 빙 둘러 벗기면 젤리 속이 짠!</p>
+          <button type="button" class="act-btn" id="btnResetBerry">새 과일</button>
+        </div>
+      </div>
+
+      <!-- 🃏 메모리 카드 맞추기 -->
+      <div class="bar bar-memory" data-bar="memory" hidden>
+        <div class="chips" role="group" aria-label="메모리 난이도">
+          <button type="button" class="chip chip-xs" data-memory="easy" aria-pressed="false">쉬움 4×2</button>
+          <button type="button" class="chip chip-xs" data-memory="normal" aria-pressed="true">보통 4×3</button>
+          <button type="button" class="chip chip-xs" data-memory="hard" aria-pressed="false">도전 4×4</button>
+          <button type="button" class="chip chip-xs" data-memory="master" aria-pressed="false">마스터 5×4</button>
+        </div>
+        <div class="bar-row">
+          <p class="bar-hint">처음 2초는 카드를 다 보여 줘요 · 같은 그림 두 장을 찾아 짝을 맞혀요</p>
+          <button type="button" class="act-btn" id="btnResetMemory">다시 섞기</button>
+        </div>
+      </div>
+
+      <!-- 📱 필름(강화유리) 붙이기 -->
+      <div class="bar bar-film" data-bar="film" hidden>
+        <p class="bar-hint">① 먼지를 스윽 닦고 → ② 필름을 화면에 직접 끌어 맞추고 → ③ 기포를 슥 밀어내요</p>
+        <div class="bar-row">
+          <span class="bar-hint bar-hint-grow" id="filmHint">화면을 문질러 먼지를 닦아 주세요</span>
+          <button type="button" class="act-btn" id="btnResetFilm">새 필름</button>
+        </div>
+      </div>
+
+      <!-- 🤪 장난치는 방 (아이들이 깔깔 웃는 장난 5종) -->
+      <div class="bar bar-prank" data-bar="prank" hidden>
+        <div class="chips chips-prank chips-prank-grid" role="group" aria-label="장난 도구">
+          <button type="button" class="chip chip-prank" data-prank="fart" aria-pressed="true">💨 방귀</button>
+          <button type="button" class="chip chip-prank" data-prank="duck" aria-pressed="false">🦆 꽥</button>
+          <button type="button" class="chip chip-prank" data-prank="feather" aria-pressed="false">🪶 깃털</button>
+          <button type="button" class="chip chip-prank" data-prank="confetti" aria-pressed="false">🎉 팡</button>
+          <button type="button" class="chip chip-prank" data-prank="boing" aria-pressed="false">🎺 삐뽀</button>
+          <button type="button" class="chip chip-prank" data-prank="punch" aria-pressed="false">🥊 때리기</button>
+          <button type="button" class="chip chip-prank" data-prank="tear" aria-pressed="false">📄 찢기</button>
+          <button type="button" class="chip chip-prank" data-prank="glass" aria-pressed="false">💥 유리 깨기</button>
+          <button type="button" class="chip chip-prank" data-prank="stamp" aria-pressed="false">🔴 도장</button>
+          <button type="button" class="chip chip-prank" data-prank="whistle" aria-pressed="false">📯 호루라기</button>
+          <button type="button" class="chip chip-prank" data-prank="bubblewrap" aria-pressed="false">🫧 뽁뽁</button>
+        </div>
+        <div class="bar-row">
+          <p class="bar-hint">톡 누르면 바로 터져요 · 때리기·찢기·유리 깨기로 스트레스도 날려요!</p>
+          <button type="button" class="act-btn" id="btnClearPrank">치우기</button>
+        </div>
+      </div>
+      <!-- 🧺 과일 받기 (유이 바구니) -->
+      <div class="bar bar-catch" data-bar="catch" hidden>
+        <p class="bar-hint" id="catchHint">화면을 좌우로 끌거나 ◀ ▶ 로 바구니를 움직여요 · 황금 별은 보너스!</p>
+        <div class="bar-row ctrl-row">
+          <button type="button" class="act-btn ctrl-btn" id="btnCatchLeft" aria-label="왼쪽으로">◀</button>
+          <button type="button" class="act-btn ctrl-btn" id="btnCatchRight" aria-label="오른쪽으로">▶</button>
+          <button type="button" class="act-btn ctrl-btn ctrl-reset" id="btnResetCatch">다시 하기</button>
+        </div>
+      </div>
+
+      <!-- 🛷 썰매 타기 (김천 사계절썰매장) -->
+      <div class="bar bar-sled" data-bar="sled" hidden>
+        <p class="bar-hint" id="sledHint">좌우로 끌거나 ◀ ▶ 로 달리고 · 점프로 장애물을 휙 넘어요!</p>
+        <div class="bar-row ctrl-row">
+          <button type="button" class="act-btn ctrl-btn" id="btnSledLeft" aria-label="왼쪽으로">◀</button>
+          <button type="button" class="act-btn ctrl-btn" id="btnSledRight" aria-label="오른쪽으로">▶</button>
+          <button type="button" class="act-btn ctrl-btn ctrl-jump" id="btnSledJump">점프</button>
+          <button type="button" class="act-btn ctrl-btn ctrl-reset" id="btnResetSled">다시 타기</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="footer">
+    <div class="foot-row">
+      <label for="bgRange">배경 선명도</label>
+      <input type="range" id="bgRange" min="0" max="100" step="1">
+      <output id="bgPct" for="bgRange">35%</output>
+    </div>
+    <div class="foot-row">
+      <label for="volRange">소리 크기</label>
+      <input type="range" id="volRange" min="0" max="100" step="1">
+      <output id="volPct" for="volRange">80%</output>
+    </div>
+  </footer>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<!-- 화면 전체 콘페티·거품 폭탄 오버레이 (장난 모드 전용 · 평소엔 비어 있음) -->
+<canvas id="party" aria-hidden="true"></canvas>
+</body>
+</html>
