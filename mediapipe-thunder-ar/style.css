@@ -65,6 +65,12 @@ button { font-family: inherit; cursor: pointer; }
 .vbar.ult.full { border-color: #ffe27a; box-shadow: 0 0 12px rgba(255, 220, 110, .8); }
 .vbar.ult.full i { animation: ultFillPulse .55s ease-in-out infinite alternate; }
 @keyframes ultFillPulse { from { filter: brightness(1); } to { filter: brightness(1.45); } }
+/* v3: ⚡ 번개 저장 게이지 */
+.vbar.charge i { background: linear-gradient(90deg, #4b7dff, #8fd8ff 55%, #fff6c8); }
+.vbar.charge.full { border-color: #bfeeff; box-shadow: 0 0 12px rgba(150, 225, 255, .85); }
+.vbar.charge.full i { animation: ultFillPulse .5s ease-in-out infinite alternate; }
+.vbar.charge.charging { border-color: #9fe8ff; }
+.vbar.charge.charging i { filter: brightness(1.25); }
 .vbar span {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
@@ -72,7 +78,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 #chips {
-  position: absolute; top: calc(132px + env(safe-area-inset-top, 0px)); left: 10px;
+  position: absolute; top: calc(158px + env(safe-area-inset-top, 0px)); left: 10px;
   max-width: 235px; display: flex; flex-wrap: wrap; gap: 5px; pointer-events: none;
 }
 .chip {
@@ -81,9 +87,20 @@ button { font-family: inherit; cursor: pointer; }
   background: rgba(6, 14, 22, .76); border: 1px solid rgba(150, 215, 245, .28);
   color: #dceefb; white-space: nowrap;
 }
+/* v3: 오프라인 손 선택 칩 (오른손 해머 · 왼손 액스 · 쌍수 동시!) */
+.chip.slotChip {
+  pointer-events: auto; cursor: pointer; font-family: inherit;
+  min-height: 30px; padding: 4px 11px; font-size: 12.5px;
+  border-color: rgba(160, 235, 255, .75);
+  background: linear-gradient(180deg, rgba(34, 92, 132, .95), rgba(12, 36, 56, .95));
+  color: #eaf8ff; box-shadow: 0 3px 10px rgba(0, 0, 0, .4);
+}
+.chip.slotChip:active { transform: scale(.96); }
+.chip.slotChip[data-slot="left"] { border-color: #8ffcf0; color: #d6fff8; background: linear-gradient(180deg, rgba(20, 104, 104, .95), rgba(8, 40, 46, .95)); }
+.chip.slotChip[data-slot="both"] { border-color: #ffe27a; color: #fff6cf; background: linear-gradient(180deg, rgba(122, 86, 24, .95), rgba(44, 28, 8, .95)); }
 
 #stateBadge {
-  position: absolute; left: 50%; bottom: calc(212px + env(safe-area-inset-bottom, 0px));
+  position: absolute; left: 50%; bottom: calc(258px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   max-width: 94vw; padding: 7px 14px; border-radius: 99px;
   background: rgba(8, 18, 28, .88); border: 1px solid rgba(130, 220, 255, .8);
@@ -95,6 +112,8 @@ button { font-family: inherit; cursor: pointer; }
 #stateBadge[data-phase="thrust"] { border-color: #7fe8ff; color: #d6f7ff; }
 #stateBadge[data-phase="fly"] { border-color: #9fd2ff; color: #d9ecff; }
 #stateBadge[data-phase="slam"] { border-color: #ffe27a; color: #fff6cf; box-shadow: 0 0 18px rgba(255, 220, 110, .4); }
+#stateBadge[data-phase="charge"] { border-color: #9fe8ff; color: #eafcff; box-shadow: 0 0 18px rgba(120, 225, 255, .55); }
+#stateBadge[data-phase="fire"] { border-color: #ffe27a; color: #fff6cf; box-shadow: 0 0 18px rgba(255, 220, 110, .5); }
 
 #toast {
   position: absolute; left: 50%; top: 24%; transform: translateX(-50%) translateY(-6px);
@@ -108,13 +127,13 @@ button { font-family: inherit; cursor: pointer; }
 #toast.warn { border-color: rgba(255, 200, 110, .75); color: #ffe7b8; }
 #toast.ult { border-color: rgba(255, 226, 130, .95); color: #fff4c6; box-shadow: 0 10px 30px rgba(255, 190, 70, .4); }
 
-/* ═══════════ 6개 큰 제스처 버튼 (3×2 그리드) ═══════════ */
+/* ═══════════ 9개 큰 제스처 버튼 (3×3 그리드: 기존 6종 + v3 저장·발사·회전) ═══════════ */
 #gestBar {
   position: absolute; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px;
 }
 .gbtn {
-  position: relative; min-width: 0; height: 62px;
+  position: relative; min-width: 0; height: 56px;
   border-radius: 17px; border: 1px solid rgba(150, 225, 255, .38);
   background: linear-gradient(180deg, rgba(24, 42, 60, .93), rgba(8, 16, 26, .95));
   color: #eaf6ff; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 5px;
@@ -137,11 +156,18 @@ button { font-family: inherit; cursor: pointer; }
   border-color: #ffe27a;
   box-shadow: 0 0 0 2px rgba(255, 220, 110, .35), 0 0 18px rgba(255, 210, 100, .45);
 }
+/* v3 무기별 색 구분: 저장(하늘) · 발사(황금) · 회전(청록) */
+.gbtn.v3charge { border-color: rgba(120, 220, 255, .6); }
+.gbtn.v3charge.active, .gbtn.v3charge:active { background: linear-gradient(180deg, #2f8fb0, #123c56); border-color: #bfeeff; box-shadow: 0 0 18px rgba(130, 225, 255, .65); }
+.gbtn.v3fire { border-color: rgba(255, 215, 120, .55); }
+.gbtn.v3fire.ready { border-color: #ffe27a; color: #fff6cf; box-shadow: 0 0 0 2px rgba(255, 220, 110, .35), 0 0 18px rgba(255, 210, 100, .55); animation: ultPulse .72s ease-in-out infinite alternate; }
+.gbtn.v3spin { border-color: rgba(110, 245, 230, .55); }
+.gbtn.v3spin:active { background: linear-gradient(180deg, #1a8f8a, #0c4046); border-color: #9ffcf0; }
 
 /* ═══════════ 💥 궁극기 「천둥 심판」 전용 버튼 ═══════════ */
 #btnUlt {
   position: absolute; left: 0; right: 0; margin: 0 auto;
-  bottom: calc(146px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(196px + env(safe-area-inset-bottom, 0px));
   width: min(230px, 72vw); min-height: 52px; padding: 4px 10px;
   border-radius: 18px; border: 1px solid rgba(150, 200, 235, .28);
   background: linear-gradient(180deg, rgba(26, 34, 48, .92), rgba(10, 14, 24, .94));
@@ -259,11 +285,11 @@ button { font-family: inherit; cursor: pointer; }
   #chips { max-width: 320px; top: calc(150px + env(safe-area-inset-top, 0px)); }
   .chip { font-size: 13px; }
   #gestBar {
-    left: 50%; right: auto; transform: translateX(-50%); width: min(760px, calc(100vw - 40px));
-    grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; bottom: 18px;
+    left: 50%; right: auto; transform: translateX(-50%); width: min(1120px, calc(100vw - 40px));
+    grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; bottom: 18px;
   }
   .gbtn { height: 76px; border-radius: 22px; flex-direction: column; gap: 2px; }
-  .gbtn i { font-size: 28px; } .gbtn span { font-size: 13.5px; }
+  .gbtn i { font-size: 28px; } .gbtn span { font-size: 12.5px; }
   #stateBadge { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); font-size: 15px; }
   #btnUlt { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); min-height: 58px; width: 280px; }
   #btnUlt span { font-size: 17px; } #btnUlt i { font-size: 22px; } #btnUlt em { font-size: 12px; }
@@ -276,7 +302,7 @@ button { font-family: inherit; cursor: pointer; }
   .sub { margin-bottom: 8px; }
   .feat { margin-bottom: 8px; gap: 3px; }
   .feat li { padding: 4px 8px; font-size: 11px; }
-  .gbtn { height: 56px; }
-  #stateBadge { bottom: calc(200px + env(safe-area-inset-bottom, 0px)); }
-  #btnUlt { bottom: calc(136px + env(safe-area-inset-bottom, 0px)); min-height: 46px; }
+  .gbtn { height: 46px; }
+  #stateBadge { bottom: calc(222px + env(safe-area-inset-bottom, 0px)); }
+  #btnUlt { bottom: calc(168px + env(safe-area-inset-bottom, 0px)); min-height: 46px; }
 }

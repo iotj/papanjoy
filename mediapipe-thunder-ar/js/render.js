@@ -106,59 +106,104 @@
     }
   }
 
-  /* ── 해머 ───────────────────────────────────────────────── */
-  function drawHammerLayer(ctx, G, W, H) {
-    var A = MPTH.art, hm = G.hammer, t = G.t;
-    if (hm.state === 'hidden') return;
-    var x = hm.nx * W, y = hm.ny * H;
-    var sc = H * 0.00122;
-    // 궤적 번개(소환/투척)
-    if (hm.trail && hm.trail.length > 1) {
-      var pts = [];
-      for (var i = 0; i < hm.trail.length; i++) pts.push({ x: hm.trail[i].nx * W, y: hm.trail[i].ny * H });
-      A.drawBolt(ctx, pts, { width: 3, glow: 0.9 });
-      A.drawBolt(ctx, A.boltPoints(pts[0].x, pts[0].y, pts[pts.length - 1].x, pts[pts.length - 1].y, Math.floor(t * 30) + 7, 12, 3), { width: 1.4, glow: 0.5 });
-    }
-    var glow = 0.75;
-    if (hm.state === 'summoning') glow = 1;
-    else if (hm.state === 'planted') glow = 0.75 + 0.25 * Math.sin(t * 10);
-    else if (hm.state === 'flying') glow = 0.95;
-
-    if (hm.state === 'planted') {
-      A.drawCracks(ctx, x, y + 14 * sc, sc * 1.5, t);
-      // 장식용 잔류 전기 아크 (데미지 없음)
-      var zs = Math.floor(t * 12) * 13 + 5;
-      for (var k = 0; k < 2; k++) {
-        var ang = -Math.PI * 0.5 + (k === 0 ? -0.85 : 0.85) + Math.sin(t * 6 + k) * 0.25;
-        var len = H * (0.035 + 0.015 * Math.sin(t * 9 + k * 2));
-        A.drawLightning(ctx, x, y - 4, x + Math.cos(ang) * len, y + Math.sin(ang) * len, zs + k * 31, { width: 1.5, glow: 0.8, branches: 1 });
+  /* ── 무기 (오른손 썬더 해머 · 왼손 스톰 액스) ───────────────── */
+  function weaponDefaultScale(G, w) {
+    var F = (w.type === 'axe') ? MPTH.CFG.AXE_FIT : MPTH.CFG.HAMMER_FIT;
+    return F.DEFAULT_SCALE_FRAC * G.H;
+  }
+  function drawWeaponLayer(ctx, G, W, H) {
+    var A = MPTH.art, t = G.t;
+    var list = G.weapons || (G.hammer ? [G.hammer] : []);
+    for (var wi = 0; wi < list.length; wi++) {
+      var hm = list[wi];
+      if (!hm || hm.state === 'hidden') continue;
+      var x = hm.nx * W, y = hm.ny * H;
+      // v3: 실측 손맞춤 크기 (AR 카메라는 손바닥 실측, 오프라인은 기본 비율) + 비행 고도에 따른 원근 확대
+      var sc = (hm.fit && hm.fit.scale) || weaponDefaultScale(G, hm);
+      sc *= 1 + 0.10 * clamp(G.alt || 0, 0, 1);
+      // 궤적 번개(소환/투척)
+      if (hm.trail && hm.trail.length > 1) {
+        var pts = [];
+        for (var i = 0; i < hm.trail.length; i++) pts.push({ x: hm.trail[i].nx * W, y: hm.trail[i].ny * H });
+        A.drawBolt(ctx, pts, { width: 3, glow: 0.9 });
+        A.drawBolt(ctx, A.boltPoints(pts[0].x, pts[0].y, pts[pts.length - 1].x, pts[pts.length - 1].y, Math.floor(t * 30) + 7, 12, 3), { width: 1.4, glow: 0.5 });
       }
+      var glow = 0.75;
+      if (hm.state === 'summoning') glow = 1;
+      else if (hm.state === 'planted') glow = 0.75 + 0.25 * Math.sin(t * 10);
+      else if (hm.state === 'flying') glow = 0.95;
+      // v3: 저장된 번개(storedCharge) 룬 오라 — 저장량에 비례해 밝게 타오른다
+      var chg = clamp((hm.storedCharge || 0) / MPTH.CFG.CHARGE_MAX, 0, 1);
+      if (chg > 0.01) glow = Math.min(1.6, glow + 0.55 * chg);
+
+      if (hm.state === 'planted') {
+        A.drawCracks(ctx, x, y + 14 * sc, sc * 1.5, t);
+        var zs = Math.floor(t * 12) * 13 + 5;
+        for (var k = 0; k < 2; k++) {
+          var ang = -Math.PI * 0.5 + (k === 0 ? -0.85 : 0.85) + Math.sin(t * 6 + k) * 0.25;
+          var len = H * (0.035 + 0.015 * Math.sin(t * 9 + k * 2));
+          A.drawLightning(ctx, x, y - 4, x + Math.cos(ang) * len, y + Math.sin(ang) * len, zs + k * 31, { width: 1.5, glow: 0.8, branches: 1 });
+        }
+      }
+      if (hm.state === 'flying') {
+        ctx.save();
+        ctx.globalAlpha = 0.5;
+        A.drawPalmOrb(ctx, x, y, 22, t, 0.8);
+        ctx.restore();
+      }
+      if (chg > 0.01) {
+        // 무기 머리 위치에 저장 룬 오라 + 회전하는 전기 아크
+        var a = hm.angle || 0;
+        var hx = x + Math.sin(a) * 41 * sc, hy = y - Math.cos(a) * 41 * sc;
+        ctx.save();
+        ctx.globalAlpha = clamp(0.32 + 0.5 * chg + (hm.charging ? 0.15 * Math.sin(t * 22) : 0), 0, 1);
+        A.drawPalmOrb(ctx, hx, hy, (20 + 46 * chg) * (0.7 + 0.3 * sc / Math.max(1, weaponDefaultScale(G, hm))), t, 0.55 + 0.45 * chg);
+        A.drawRing(ctx, hx, hy, (16 + 26 * chg), 0.55 + 0.35 * chg, hm.type === 'axe' ? 'rgba(120,245,230,' : 'rgba(160,232,255,', 2.6 + 2.2 * chg);
+        ctx.restore();
+        if (chg > 0.35) {
+          var arcs = chg > 0.85 ? 4 : 2;
+          for (var ai = 0; ai < arcs; ai++) {
+            var a0 = t * (4 + 3 * chg) + ai * (TAU() / arcs);
+            var r0 = 22 + 34 * chg;
+            ctx.save();
+            ctx.globalAlpha = 0.5 + 0.35 * chg;
+            A.drawLightning(ctx, hx + Math.cos(a0) * r0, hy + Math.sin(a0) * r0 * 0.85, hx + Math.cos(a0 + 1.1) * r0, hy + Math.sin(a0 + 1.1) * r0 * 0.85, Math.floor(t * 24) + ai * 37, { width: 1.6 + 1.4 * chg, glow: 0.9, branches: 0, color: hm.type === 'axe' ? '#9ffcf0' : '#a9e8ff' });
+            ctx.restore();
+          }
+        }
+      }
+      if (hm.type === 'axe') A.drawStormAxe(ctx, x, y, hm.angle, sc, { glow: glow, t: t });
+      else A.drawHammer(ctx, x, y, hm.angle, sc, { glow: glow, t: t });
     }
-    if (hm.state === 'flying') {
-      // 회전 궤적 잔상
-      ctx.save();
-      ctx.globalAlpha = 0.5;
-      A.drawPalmOrb(ctx, x, y, 22, t, 0.8);
-      ctx.restore();
-    }
-    A.drawHammer(ctx, x, y, hm.angle, sc, { glow: glow, t: t });
   }
 
-  /* ── 번개 빔 ────────────────────────────────────────────── */
+  /* ── 번개 빔 (일반 빔 + v3 저장 번개 폭발 빔, 동시 발사 지원) ── */
   function drawBeamLayer(ctx, G, W, H) {
-    var A = MPTH.art, b = G.beam;
-    if (!b) return;
-    var k = clamp(b.t / b.life, 0, 1);
-    var ox = b.nx * W, oy = b.ny * H;
-    var ex = ox + b.dx * b.len * H, ey = oy + b.dy * b.len * H;
-    var seed = b.seed + Math.floor(G.t * 40) * 13;
-    ctx.save();
-    ctx.globalAlpha = clamp(k * 2.2, 0, 1);
-    A.drawLightning(ctx, ox, oy, ex, ey, seed, { width: 7.5 * (0.6 + 0.4 * k), glow: 1, branches: 3 });
-    A.drawLightning(ctx, ox, oy, ex, ey, seed + 11, { width: 3.2, glow: 0.8, branches: 1, color: '#ffffff' });
-    A.drawPalmOrb(ctx, ox, oy, 20, G.t, 0.95);
-    A.drawPalmOrb(ctx, ex, ey, 12, G.t, 0.7);
-    ctx.restore();
+    var A = MPTH.art;
+    var list = (G.beams && G.beams.length) ? G.beams : (G.beam ? [G.beam] : []);
+    for (var bi = 0; bi < list.length; bi++) {
+      var b = list[bi];
+      if (!b) continue;
+      var k = clamp(b.t / b.life, 0, 1);
+      var ox = b.nx * W, oy = b.ny * H;
+      var ex = ox + b.dx * b.len * H, ey = oy + b.dy * b.len * H;
+      var seed = b.seed + Math.floor(G.t * 40) * 13;
+      var charged = b.kind === 'charged';
+      var q = charged ? clamp(b.q || 0, 0, 1) : 0;
+      var wMul = charged ? (0.7 + 1.3 * q) : 1;
+      ctx.save();
+      ctx.globalAlpha = clamp(k * 2.2, 0, 1);
+      A.drawLightning(ctx, ox, oy, ex, ey, seed, { width: 7.5 * wMul * (0.6 + 0.4 * k), glow: 1, branches: charged ? 3 + Math.round(3 * q) : 3 });
+      A.drawLightning(ctx, ox, oy, ex, ey, seed + 11, { width: (charged ? 3.2 + 4.5 * q : 3.2), glow: 0.8, branches: charged ? 2 : 1, color: '#ffffff' });
+      if (charged) {
+        // 저장 번개 폭발: 황금빛 보조 번개 + 굵은 코어 + 착탄 오브
+        A.drawLightning(ctx, ox, oy, ex, ey, seed + 57, { width: 2.2 + 3.6 * q, glow: 0.85, branches: 2, color: '#fff2b8' });
+        A.drawPalmOrb(ctx, ex, ey, 14 + 34 * q, G.t, 0.8 + 0.2 * q);
+      }
+      A.drawPalmOrb(ctx, ox, oy, 20 + 14 * q, G.t, 0.95);
+      A.drawPalmOrb(ctx, ex, ey, 12 + 10 * q, G.t, 0.7);
+      ctx.restore();
+    }
   }
 
   /* ── 충격파 ─────────────────────────────────────────────── */
@@ -274,6 +319,21 @@
         ctx.save(); ctx.globalAlpha = 1 - k;
         A.drawLightning(ctx, x, y, f.nx2 * W, f.ny2 * H, Math.floor(G.t * 26) + i * 7, { width: f.width || 2, glow: 0.9, branches: 1 });
         ctx.restore();
+      } else if (f.type === 'chargeBolt') {
+        // v3: 하늘에서 무기 머리로 내리꽂히는 번개 줄기 (저장 연출)
+        var cq = clamp(f.q || 0, 0, 1);
+        var ctop = x + Math.sin(f.seed) * W * 0.1;
+        ctx.save();
+        ctx.globalAlpha = clamp(1 - k * 0.85, 0, 1);
+        var cg = ctx.createLinearGradient(ctop, 0, x, y);
+        cg.addColorStop(0, 'rgba(190,238,255,0)');
+        cg.addColorStop(0.45, 'rgba(190,238,255,' + (0.3 + 0.4 * cq).toFixed(2) + ')');
+        cg.addColorStop(1, 'rgba(255,255,255,0.92)');
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.moveTo(ctop - 3, 0); ctx.lineTo(ctop + 3, 0); ctx.lineTo(x + 7 + 8 * cq, y); ctx.lineTo(x - 7 - 8 * cq, y); ctx.closePath(); ctx.fill();
+        A.drawLightning(ctx, ctop, -10, x, y, f.seed + Math.floor(G.t * 40) * 7, { width: 3.2 + 5 * cq, glow: 1, branches: 2 + Math.round(2 * cq), color: f.w === 'axe' ? '#a8fff4' : '#a9e8ff' });
+        A.drawPalmOrb(ctx, x, y, 14 + 22 * cq, G.t, 0.9);
+        ctx.restore();
       } else if (f.type === 'skyBolt') {
         var topX = x + Math.sin(f.seed) * W * 0.12;
         ctx.save();
@@ -303,10 +363,11 @@
     }
   }
 
-  /* ── 가상 손 ────────────────────────────────────────────── */
+  /* ── 가상 손 (오프라인 전용 — 실제 카메라 AR 에서는 절대 그리지 않는다) ── */
   function drawHandLayer(ctx, G, W, H) {
     var A = MPTH.art, h = G.hand, t = G.t;
-    if (G.arBackdrop > 0.5) return; // 카메라 모드: 실제 손은 영상 + 손 뼈대 오버레이
+    // v3: 카메라 AR · 실제 손 감지 중에는 가짜/카툰 손을 완전히 숨긴다 → 실제 손만 보인다
+    if (G.fakeHandHidden || G.camMode === 1 || G.arBackdrop > 0.5) return false;
     var x = h.nx * W, y = h.ny * H;
     var size = clamp(W * 0.28, 84, 126);
     var pose = h.gesture === 'lego' ? 'pinch' : (h.gesture === 'fist' ? 'fist' : (h.gesture === 'point' ? 'point' : 'open'));
@@ -337,6 +398,69 @@
     if (h.gesture === 'point' && G.poseThrustT > 0) {
       A.drawPalmOrb(ctx, x + size * 0.34, y - size * 0.22, 13, t, 0.9);
     }
+    return true;
+  }
+
+  /* ── v3: 🌀 회전 비행 소용돌이 + 쌍둥이 충격파 섬광 ─────────── */
+  function drawSpinVortex(ctx, G, W, H) {
+    var A = MPTH.art, t = G.t;
+    var burst = Math.max(G.spinFlyT || 0, G.hammer.spinFlyT || 0, G.axe.spinFlyT || 0);
+    if (burst <= 0.01) return;
+    var a = clamp(burst / 0.7, 0, 1);
+    var hands = [G.hand, G.handL];
+    for (var hi = 0; hi < hands.length; hi++) {
+      var hd = hands[hi];
+      if (!hd || !hd.active) continue;
+      var x = hd.nx * W, y = hd.ny * H;
+      ctx.save();
+      ctx.globalAlpha = a * 0.85;
+      for (var r = 0; r < 3; r++) {
+        var rr = H * (0.07 + r * 0.035);
+        ctx.strokeStyle = 'rgba(160,232,255,' + (0.5 - r * 0.12) + ')';
+        ctx.lineWidth = 3.5 - r;
+        ctx.lineCap = 'round';
+        var a0 = t * 11 + r * 1.7;
+        ctx.beginPath(); ctx.ellipse(x, y, rr, rr * 0.72, 0, a0, a0 + 1.5); ctx.stroke();
+      }
+      A.drawPalmOrb(ctx, x, y, 26, t, 0.8);
+      ctx.restore();
+    }
+  }
+  function drawDualSlamLayer(ctx, G, W, H) {
+    if (!(G.dualSlamT > 0.01)) return;
+    var A = MPTH.art, t = G.t;
+    var a = clamp(G.dualSlamT / 0.9, 0, 1);
+    var sx = (G._lastSlam ? G._lastSlam.nx : 0.5) * W, sy = (G._lastSlam ? G._lastSlam.ny : 0.62) * H;
+    ctx.save();
+    ctx.globalAlpha = a * 0.7;
+    var g = ctx.createRadialGradient(sx, sy, 4, sx, sy, H * 0.42 * (1.2 - a * 0.5));
+    g.addColorStop(0, 'rgba(255,246,200,0.85)');
+    g.addColorStop(0.4, 'rgba(140,240,255,0.45)');
+    g.addColorStop(1, 'rgba(40,120,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(sx, sy, H * 0.42 * (1.2 - a * 0.5), 0, TAU()); ctx.fill();
+    ctx.restore();
+    // 번개 아크 6방향
+    ctx.save();
+    ctx.globalAlpha = a;
+    for (var i = 0; i < 6; i++) {
+      var ang = i * (TAU() / 6) + t * 0.8;
+      var len = H * 0.22 * (1.1 - a * 0.4);
+      A.drawLightning(ctx, sx, sy, sx + Math.cos(ang) * len, sy + Math.sin(ang) * len * 0.7, Math.floor(t * 30) + i * 23, { width: 2.8, glow: 0.9, branches: 1, color: i % 2 ? '#fff2b8' : '#a8ecff' });
+    }
+    ctx.restore();
+    if (a > 0.3) {
+      ctx.save();
+      ctx.globalAlpha = clamp((a - 0.3) * 2.2, 0, 1);
+      var fs = Math.round(clamp(W * 0.075, 24, 40));
+      ctx.font = '800 ' + fs + 'px Jua, Pretendard, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(8,12,24,0.9)';
+      ctx.strokeText('⚡ 쌍둥이 충격파! ⚡', W / 2, H * 0.3);
+      ctx.fillStyle = '#fff3bf';
+      ctx.fillText('⚡ 쌍둥이 충격파! ⚡', W / 2, H * 0.3);
+      ctx.restore();
+    }
   }
 
   /* ── 비행 구름 패럴랙스 ─────────────────────────────────── */
@@ -360,6 +484,17 @@
     for (var s = 0; s < 5; s++) {
       var sy = H * (0.6 + s * 0.075), sx = ((t * (0.35 + s * 0.08) + s * 0.37) % 1.2 - 0.1) * W;
       ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + W * 0.12, sy); ctx.stroke();
+    }
+    // v3: 회전 비행 · 고속 상승 속도선
+    var spd = clamp((G.spinFlyT || 0) / 0.7 + (alt > 0.5 ? 0.45 : 0), 0, 1);
+    if (spd > 0.05) {
+      ctx.strokeStyle = 'rgba(215,245,255,' + (0.4 * spd * alt) + ')';
+      ctx.lineWidth = 2.4;
+      for (var q = 0; q < 9; q++) {
+        var qy = ((q * 0.117 + t * (0.9 + q * 0.05)) % 1.2 - 0.1) * H;
+        var qx = ((q * 0.37 + 0.11) % 1) * W;
+        ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(qx + W * 0.05, qy - H * 0.09); ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -497,15 +632,20 @@
     drawEnemies(ctx, G, W, H, offY);
     drawEnemyShots(ctx, G, W, H, offY);
     drawShockwaves(ctx, G, W, H);
-    drawHammerLayer(ctx, G, W, H);
+    drawWeaponLayer(ctx, G, W, H);
     drawBeamLayer(ctx, G, W, H);
     drawFxLayer(ctx, G, W, H);
+    drawSpinVortex(ctx, G, W, H);
+    drawDualSlamLayer(ctx, G, W, H);
 
     for (i = 0; i < PROPS.length; i++) if (PROPS[i].layer === 2) drawProp(ctx, PROPS[i], G, W, H, dpr, offY);
 
     if (G.started) {
-      drawHandLayer(ctx, G, W, H);
+      // v3: 가짜 손은 오프라인에서만 · 카메라 AR/실제 손 추적 중에는 그리지 않는다
+      info.fakeHandDrawn = !!drawHandLayer(ctx, G, W, H);
       drawFlightClouds(ctx, G, W, H);
+    } else {
+      info.fakeHandDrawn = false;
     }
 
     // 궁극기 「천둥 심판」: 암전 · 거대 번개 기둥 · 초광역 폭발 (씬 위에 그린다)

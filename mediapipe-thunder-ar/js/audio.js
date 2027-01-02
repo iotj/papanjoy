@@ -239,6 +239,54 @@
     noise(0.5, 0.16, 'bandpass', 600, 4200, 0.1, 1.6);
     osc('sine', 70, 140, 0.45, 0.22, 0.12, 'lin');
   }
+  // ── v3: ⚡ 하늘 번개 저장(흡수) · 저장 완료 · 🔥 번개 폭발 · 🌀 회전 비행 ──
+  // 하늘에서 망치로 번개가 쏟아지며 저장되는 소리 (치지직 + 상승하는 전류 웅—)
+  function chargeAbsorb() {
+    if (!ok()) return;
+    for (var i = 0; i < 4; i++) {
+      var d = i * 0.045;
+      noise(0.09, 0.2, 'highpass', 2600 + i * 420, 1300, d);
+      osc('sawtooth', 160 + i * 90, 520 + i * 160, 0.1, 0.09, d, 'lin');
+    }
+    noise(0.42, 0.18, 'bandpass', 300, 2800, 0, 1.4);
+    osc('sine', 70, 240, 0.42, 0.16, 0, 'lin');
+    osc('triangle', 520, 1040, 0.36, 0.08, 0.04, 'lin');
+  }
+  // 번개 저장 100% 완충 — 반짝이는 3음 차임 + 전류 팡
+  function chargeFull() {
+    if (!ok()) return;
+    osc('triangle', 659, 659, 0.14, 0.16);
+    osc('triangle', 880, 880, 0.16, 0.16, 0.08);
+    osc('triangle', 1318, 1318, 0.34, 0.18, 0.16);
+    osc('sine', 1318, 1760, 0.3, 0.08, 0.18);
+    noise(0.2, 0.2, 'highpass', 2800, 5200, 0.02, 1.2);
+  }
+  // 🔥 저장 번개 폭발 발사 — 저장량 q(0..1)에 따라 굵고 강하게
+  function fireBlast(q) {
+    if (!ok()) return;
+    q = q === undefined ? 1 : Math.max(0, Math.min(1, q));
+    noise(0.14 + 0.18 * q, 0.3 + 0.25 * q, 'highpass', 2400, 900);
+    osc('square', 1400 + 600 * q, 160, 0.12 + 0.12 * q, 0.1 + 0.08 * q);
+    osc('sine', 120, 40, 0.3 + 0.3 * q, 0.35 + 0.3 * q);
+    osc('sawtooth', 90, 34, 0.35 + 0.3 * q, 0.14 + 0.14 * q, 0.01);
+    noise(0.5 + 0.4 * q, 0.25 + 0.3 * q, 'lowpass', 900, 80, 0.02);
+    if (q > 0.6) {
+      noise(0.5, 0.3, 'bandpass', 700, 220, 0.03, 1.2);
+      for (var i = 0; i < 3; i++) noise(0.05, 0.15, 'highpass', 2600 + i * 300, 1200, 0.16 + i * 0.07);
+    }
+  }
+  // 🌀 회전 비행 — 망치를 원으로 휘두르며 하늘로 솟는 윙— 포효
+  function spinRoar() {
+    if (!ok()) return;
+    for (var i = 0; i < 3; i++) {
+      var d = i * 0.1;
+      noise(0.24, 0.2 + i * 0.04, 'bandpass', 420 + i * 260, 1500 + i * 500, d, 1.5);
+      osc('sawtooth', 90 + i * 40, 260 + i * 120, 0.22, 0.14, d, 'lin');
+    }
+    osc('sine', 56, 190, 0.6, 0.26, 0.05, 'lin');
+    noise(0.7, 0.3, 'bandpass', 260, 1400, 0.1, 1.3);
+    osc('triangle', 220, 880, 0.5, 0.15, 0.16, 'lin');
+  }
   // 궁극기 「천둥 심판」 발동 — 암전 웅— + 6연속 천둥 직격 + 초저음 붐 + 전기 폭발
   function playUltimate() {
     if (!ok()) return;
@@ -309,6 +357,7 @@
     chop: chop, clink: clink, flareLaunch: flareLaunch, flareBoom: flareBoom, fireCrackle: fireCrackle,
     hurt: hurt, deny: deny, modeBlip: modeBlip, ultCharge: ultCharge, ultStrike: ultStrike,
     ultimateReady: ultimateReady, playUltimate: playUltimate,
+    chargeAbsorb: chargeAbsorb, chargeFull: chargeFull, fireBlast: fireBlast, spinRoar: spinRoar,
     tame: tame, dawn: dawn
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,15 +1,26 @@
 /* ============================================================================
-   ar-camera.js — 웹 단독(HTTPS) AR 빌드 전용 카메라 + 손 인식 어댑터 (MPTH)
+   ar-camera.js — 웹 단독(HTTPS) AR 빌드 전용 카메라 + 양손 인식 어댑터 (MPTH v3)
    - 실제 카메라(getUserMedia) 영상을 캔버스 뒤에 깔고, MediaPipe Tasks Vision
-     HandLandmarker(0.10.14)로 손 21개 관절을 실시간 추적해 화면 위에 뼈대·관절
-     마커를 그린다. 손바닥 중심 좌표와 손 모양/제스처 이벤트를 게임 엔진에 넘긴다.
-   - 제스처 6종:
-       🤏 레고손(C자)          → 썬더 해머 소환 (lego_hand)
-       ✊ 주먹                  → 날아오는 해머 잡기 (grab)
-       👉 검지로 가리키기 / 손 확 밀기(크기 확대) → 번개 빔 (thrust)
-       💨 빠른 손 스윙 후 펴기   → 해머 던지기 (throw)
-       🚀 손을 화면 위로 확 올리기 → 점프·비행 (jump_fly)
-       ⚡ 공중에서 손을 아래로 내리치기 → 충격파 (slam)
+     HandLandmarker(0.10.14)로 양손(최대 2손, numHands: 2)의 21개 관절을 실시간 추적해
+     화면 위에 뼈대·관절 마커를 그린다.
+   - ── 양손 쌍수(DUAL-WIELD) v3 ─────────────────────────────────────────────
+       · 오른손(right, physical) → 썬더 해머    · 왼손(left, physical) → 스톰 액스
+       · 각 손의 손목[0]→중지MCP[9] 길이(palm)와 손 기울기(tilt)를 게임 엔진에 넘겨
+         실제 손에 맞는 무기 크기·각도로 장착된다.
+       · 손이 추적되면 그 손의 무기가 자동 장착(held) → 진짜 카메라 AR 에서는
+         가짜(카툰) 손을 그리지 않는다. 실제 손만 보인다.
+       · 왼손·오른손은 각자 독립적으로 번개 저장(위로) · 발사(내밀기) · 회전 비행(원) ·
+         급강하 내려찍기(아래로) 가 동작한다.
+   - ── 손 방향(handedness) 판정과 미러 로직 ─────────────────────────────────
+       MediaPipe handedness 는 '미러된 셀피 입력'을 가정하고 라벨을 준다.
+       detectForVideo(video) 에는 카메라의 미러되지 않은 원본 프레임이 들어가므로
+       라벨을 한 번 뒤집어(physicalHandFromLabel) 실제 손을 판정한다 — 전면·후면 공통.
+       화면 표시만 전면 카메라(user)일 때 scaleX(-1) 미러 + 손 좌표 x→1-x 미러를 한다.
+       그래서 전면 셀피 화면에서는 사용자의 실제 왼손이 화면 왼쪽에 (거울처럼) 보이며
+       그 손이 스톰 액스를, 실제 오른손이 화면 오른쪽에서 썬더 해머를 든다.
+   - ── 기존 손 제스처 6종 (손마다 독립 상태) ─────────────────────────────────
+       🤏 레고손(C자) / ✊ 주먹 / 👉 검지 가리키기·손 확 밀기 / 💨 빠른 스윙 후 펴기 /
+       🚀 손을 위로 확 올리기 / ⚡ 공중에서 아래로 내리치기
    - v3 카메라 아키텍처: 후면 비반전 / 전면 scaleX(-1) + 뼈대 반전 일치 ·
      GPU→CPU 자동 폴백 · camBusy 중복 클릭 가드 · playsInline/muted/autoplay ·
      오류 메시지 표시 · #arDock z-index 45 · 시작 화면 📷 AR 카메라로 바로 시작.
@@ -25,6 +36,7 @@
   var CDN_VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
   var WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
   var MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+  var SIDES = ['left', 'right'];
 
   // 손 21개 관절 연결 (손목 0 → 엄지 1-4, 검지 5-8, 중지 9-12, 약지 13-16, 소지 17-20)
   var HAND_CONNECTIONS = [
@@ -35,6 +47,8 @@
     [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]
   ];
   var FINGER_COLORS = ['#ffd76a', '#7fe8ff', '#8fe06a', '#ff9ad0', '#b89cff'];
+  // 왼손(스톰 액스)은 청록 계열, 오른손(썬더 해머)은 하늘 계열 강조
+  var SIDE_ACCENT = { left: '#7bfcf0', right: '#9fe0ff' };
   var FINGER_NAMES = ['엄지', '검지', '중지', '약지', '소지'];
 
   function fingerOf(i) {
@@ -46,6 +60,15 @@
     return 4;
   }
 
+  function newHandState() {
+    return {
+      has: false, pose: '', lastPose: '', lastGesture: '',
+      hist: [],
+      lastEv: { lego: -9999, grab: -9999, thrust: -9999, throw: -9999, jump: -9999, slam: -9999 },
+      px: 0.5, py: 0.5, palm: 0, tilt: 0
+    };
+  }
+
   var S = {
     camOn: false, handsReady: false, stream: null, landmarker: null,
     lastVideoTime: -1, busy: false,
@@ -53,7 +76,7 @@
     lastError: null, lastStatus: '',
     lastGesture: '', lastPose: '', hasHand: false, handCount: 0,
     loopStarted: false, mirrored: false, showSkeleton: true, lastLm: null, lastPalm: null,
-    hist: [], lastEv: { lego: -9999, grab: -9999, thrust: -9999, throw: -9999, jump: -9999, slam: -9999 },
+    perHand: { left: newHandState(), right: newHandState() },
     lastFrameT: 0
   };
 
@@ -65,12 +88,10 @@
       '#arVideo{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;display:none;background:#000;transform:none;}' +
       'body.ar-camera-user #arVideo{transform:scaleX(-1);}' +
       'body.ar-camera-on #arVideo{display:block;}' +
-      // 카메라 모드: 화면을 덮는 불투명 배경(#view의 배경, body 배경)을 투명하게 → #arVideo가 비친다
       'html.ar-camera-on,body.ar-camera-on{background:transparent !important;}' +
       'body.ar-camera-on #view{background:transparent !important;z-index:1;}' +
       '#arHandCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;display:none;background:transparent;}' +
       'body.ar-camera-on #arHandCanvas{display:block;}' +
-      // 도크는 전체 화면 오버레이(시작 화면 z 40 포함)보다 위에 뜨도록 z-index 45
       '#arDock{position:fixed;right:10px;top:calc(70px + env(safe-area-inset-top,0px));z-index:45;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none;font-family:Pretendard,-apple-system,sans-serif;}' +
       '#arDock[hidden]{display:none !important;}' +
       '#arDock>*{pointer-events:auto;}' +
@@ -79,13 +100,17 @@
       '#arCamBtn[disabled]{opacity:.55;}' +
       '#arSkelBtn{min-height:38px;padding:0 12px;border-radius:99px;border:1px solid rgba(127,232,255,.45);background:rgba(8,18,28,.8);color:#bff2ff;font-weight:700;font-size:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}' +
       '#arSkelBtn.is-off{opacity:.55;}' +
-      '#arStatus{max-width:160px;padding:4px 9px;border-radius:12px;background:rgba(8,18,28,.78);border:1px solid rgba(150,220,255,.25);color:#c4d8e6;font-size:10px;line-height:1.35;text-align:right;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}' +
-      '#arGesture{position:fixed;left:50%;bottom:calc(252px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:45;padding:7px 16px;border-radius:99px;background:rgba(8,18,28,.86);border:1px solid rgba(130,220,255,.8);color:#d9f4ff;font-weight:800;font-size:15px;opacity:0;transition:opacity .22s;pointer-events:none;white-space:nowrap;font-family:Jua,Pretendard,sans-serif;}' +
+      '#arStatus{max-width:168px;padding:4px 9px;border-radius:12px;background:rgba(8,18,28,.78);border:1px solid rgba(150,220,255,.25);color:#c4d8e6;font-size:10px;line-height:1.35;text-align:right;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}' +
+      // 상태 뱃지(bottom 258px) 위에 뜨도록 300px (겹침 없음)
+      '#arGesture{position:fixed;left:50%;bottom:calc(300px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:45;padding:7px 16px;border-radius:99px;background:rgba(8,18,28,.86);border:1px solid rgba(130,220,255,.8);color:#d9f4ff;font-weight:800;font-size:15px;opacity:0;transition:opacity .22s;pointer-events:none;white-space:nowrap;font-family:Jua,Pretendard,sans-serif;}' +
       '#arGesture.show{opacity:1;}' +
-      // 시작 화면 안 카메라 바로 시작 버튼
+      '@media (min-width:760px){#arGesture{bottom:calc(252px + env(safe-area-inset-bottom,0px));}}' +
       '#btnStartAR{margin-top:8px;width:100%;min-height:50px;border-radius:18px;font-family:Jua,Pretendard,sans-serif;font-size:17px;color:#eaf7ff;background:linear-gradient(180deg,#2f8fb0,#1b5a7a 60%,#133f57);border:1px solid rgba(150,220,255,.6);box-shadow:0 6px 20px rgba(60,160,220,.34),inset 0 2px 0 rgba(255,255,255,.25);}' +
       '#btnStartAR:active{transform:scale(.97);}' +
-      '#btnStartAR[disabled]{opacity:.55;}';
+      '#btnStartAR[disabled]{opacity:.55;}' +
+      // AR 모드에서는 손으로 무기가 정해지므로 오프라인 손 선택 칩을 숨긴다
+      'body.ar-camera-on #btnSlot{display:none;}' +
+      '';
     var st = document.createElement('style');
     st.id = 'arStyle';
     st.textContent = css;
@@ -114,10 +139,10 @@
 
     var dock = document.createElement('div');
     dock.id = 'arDock';
-    dock.hidden = true; // 시작 화면에서는 전용 버튼만 보이게 숨김 (게임 입장 후 표시)
+    dock.hidden = true;
     dock.innerHTML = '<button id="arCamBtn" type="button" aria-label="카메라 켜기">📷 카메라 AR</button>' +
       '<button id="arSkelBtn" type="button" aria-label="손 뼈대 표시 토글">✋ 손 뼈대 ON</button>' +
-      '<div id="arStatus">📷 카메라를 켜면 실제 배경 위에 썬더 해머와 번개가 나타나요!</div>';
+      '<div id="arStatus">📷 카메라를 켜면 실제 손 위에 썬더 해머(오른손)·스톰 액스(왼손)가 나타나요!</div>';
     document.body.appendChild(dock);
     el.dock = dock;
     var g = document.createElement('div');
@@ -130,7 +155,7 @@
     el.status = document.getElementById('arStatus');
     el.gesture = document.getElementById('arGesture');
     el.btn.addEventListener('click', function () {
-      if (S.camBusy) return; // 더블클릭 가드
+      if (S.camBusy) return;
       if (S.camOn) disableCamera(); else enableCamera();
     });
     if (el.skelBtn) el.skelBtn.addEventListener('click', function () {
@@ -141,7 +166,6 @@
     });
     if (window.addEventListener) window.addEventListener('resize', sizeHandCanvas);
 
-    // 시작 화면 안에 "📷 AR 카메라로 바로 시작" 버튼 추가
     var ss = document.getElementById('startScreen');
     var anchor = document.getElementById('btnStart');
     if (anchor) anchor.addEventListener('click', showDock);
@@ -182,19 +206,22 @@
     clearTimeout(S._gt);
     S._gt = setTimeout(function () { if (el.gesture) el.gesture.className = ''; }, 950);
   }
-  function sendFrame(active, x, y, gesture, hands) {
+  function sendFrame(active, x, y, gesture, hands, side, palm, tilt) {
     var a = app();
     if (a && a.handFrame) {
-      try { a.handFrame(active ? { active: true, x: x, y: y, gesture: gesture || '', mirrored: S.mirrored, hands: hands || 1 } : { active: false, gesture: '' }); } catch (e) {}
+      try {
+        var h = active ? { active: true, x: x, y: y, gesture: gesture || '', mirrored: S.mirrored, hands: hands || 1, hand: side || 'right' } : { active: false, hand: side || 'right' };
+        if (active) { h.palm = palm || 0; h.tilt = tilt; }
+        a.handFrame(h);
+      } catch (e) {}
     }
   }
-  function fire(name, opt) {
+  function fire(name, opt, hand) {
     var a = app();
-    if (a && a.gesture) { try { a.gesture(name, opt || null); } catch (e) {} }
+    if (a && a.gesture) { try { a.gesture(name, opt || null, hand || undefined); } catch (e) {} }
   }
 
   /* ------------------------------ 카메라 ------------------------------ */
-  // 시작 화면의 "AR 카메라로 바로 시작": 게임에 입장하고 동시에 카메라를 켠다.
   function startWithCamera() {
     showDock();
     try { if (MPTH.audio && MPTH.audio.unlock) MPTH.audio.unlock(); } catch (e) {}
@@ -232,7 +259,6 @@
       }
       S.stream = stream;
       try {
-        // iOS/Android 인라인 재생 + 무음 명시 (프로퍼티와 속성 둘 다)
         el.video.playsInline = true;
         el.video.muted = true;
         el.video.autoplay = true;
@@ -242,7 +268,6 @@
         el.video.setAttribute('autoplay', '');
         el.video.srcObject = stream;
         await el.video.play();
-        // 후면(environment)이 기본. 전면(user/front)일 때만 좌우 반전 + 뼈대 반전.
         var track = stream.getVideoTracks && stream.getVideoTracks()[0];
         var settings = (track && track.getSettings) ? (track.getSettings() || {}) : {};
         var label = (track && track.label) || '';
@@ -282,6 +307,14 @@
     S.stream = null;
   }
 
+  function resetHandTracking() {
+    S.lastGesture = ''; S.lastPose = ''; S.hasHand = false; S.handCount = 0;
+    S.lastLm = null; S.lastPalm = null;
+    S.perHand.left = newHandState(); S.perHand.right = newHandState();
+    sendFrame(false, 0, 0, '', 0, 'left');
+    sendFrame(false, 0, 0, '', 0, 'right');
+  }
+
   function disableCamera() {
     if (S.camBusy) return;
     stopStream();
@@ -294,16 +327,13 @@
     if (el.video) { try { el.video.srcObject = null; } catch (e) {} }
     if (el.btn) { el.btn.textContent = '📷 카메라 AR'; el.btn.classList.remove('is-on'); }
     clearHandCanvas();
-    S.lastGesture = ''; S.lastPose = ''; S.hasHand = false; S.handCount = 0; S.hist = [];
-    sendFrame(false);
-    // 즉시 초원 배경으로 복귀 (페이드 중 빈 화면 방지)
+    resetHandTracking();
     var a = app(); try { if (a && a.setARBackdrop) a.setARBackdrop(0, true); } catch (e) {}
     setStatus('카메라 꺼짐 — 폭풍 초원 배경 + 터치/키보드 조작.');
   }
 
   /* ------------------------------ 손 인식 ------------------------------ */
   function loadVisionModule() {
-    // 테스트/개발용 훅: window.__AR_IMPORT_VISION__() 로 모듈 로더 대체 가능
     if (typeof window.__AR_IMPORT_VISION__ === 'function') return window.__AR_IMPORT_VISION__();
     return import(CDN_VISION);
   }
@@ -311,14 +341,14 @@
   function setHandsReadyStatus() {
     if (!S.camOn) return;
     var tag = S.delegate === 'CPU' ? ' (CPU 모드)' : '';
-    setStatus('✋ 손을 카메라에 보여주세요' + tag + ' — 🤏레고손 · ✊잡기 · 👉번개 · 💨던지기 · 🚀점프 · ⚡내려찍기 · 게이지 100%면 💥천둥 심판!');
+    setStatus('✋ 양손을 카메라에 보여주세요' + tag + ' — 오른손 썬더 해머 · 왼손 스톰 액스! 손을 위로⚡저장 · 내밀어👉발사 · 원🌀회전 · 아래로⚡내려찍기 · 100%면 💥천둥 심판!');
   }
 
   function createLandmarker(vision, fileset, delegate) {
     return vision.HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: MODEL_URL, delegate: delegate },
       runningMode: 'VIDEO',
-      numHands: 1,
+      numHands: 2,
       minHandDetectionConfidence: 0.55,
       minHandPresenceConfidence: 0.55,
       minTrackingConfidence: 0.5
@@ -339,7 +369,6 @@
         lm = await createLandmarker(vision, fileset, 'GPU');
         S.delegate = 'GPU';
       } catch (gpuErr) {
-        // GPU delegate 실패 시 자동으로 CPU delegate 로 폴백
         S.gpuError = (gpuErr && gpuErr.message) || String(gpuErr || 'GPU delegate failed');
         if (window.console && console.warn) console.warn('[ar-camera.js] HandLandmarker GPU delegate failed → CPU fallback', gpuErr);
         lm = await createLandmarker(vision, fileset, 'CPU');
@@ -372,26 +401,89 @@
     var pinkExt = dist(lm[20], lm[0]) > dist(lm[18], lm[0]) * 1.12;
     var extCount = (idxExt ? 1 : 0) + (midExt ? 1 : 0) + (ringExt ? 1 : 0) + (pinkExt ? 1 : 0);
     var pinchD = dist(lm[4], lm[8]) / scale;
-    if (extCount >= 3) return 'open';                      // 열린 손바닥(대기)
-    if (extCount === 1 && idxExt) return pinchD <= 0.95 ? 'lego' : 'point';  // 검지 반쯤 굽힌 C자 or 검지로 가리키기
-    if (extCount === 0) return pinchD >= 0.62 ? 'lego' : 'fist';             // 반쯤 오므린 C자 or 주먹
+    if (extCount >= 3) return 'open';
+    if (extCount === 1 && idxExt) return pinchD <= 0.95 ? 'lego' : 'point';
+    if (extCount === 0) return pinchD >= 0.62 ? 'lego' : 'fist';
     return '';
   }
 
   function palmCenter(lm) {
-    // 손바닥 중심: 손목(0)과 중지 뿌리(9)의 중간
     return { x: (lm[0].x + lm[9].x) / 2, y: (lm[0].y + lm[9].y) / 2 };
+  }
+
+  /* ── MediaPipe handedness → 실제(physical) 손 ───────────────────────────
+     MediaPipe 의 handedness 라벨은 '미러된 셀피 프레임'을 가정한다.
+     detectForVideo 에는 카메라의 미러되지 않은 원본 프레임이 들어가므로 라벨을
+     한 번 뒤집는다(전면·후면 동일). 화면 미러(전면 scaleX(-1))는 좌표에만 적용된다. */
+  function physicalHandFromLabel(label) {
+    var s = String(label || '').toLowerCase();
+    var h = s.indexOf('left') >= 0 ? 'left' : (s.indexOf('right') >= 0 ? 'right' : '');
+    if (!h) return '';
+    return h === 'left' ? 'right' : 'left';
+  }
+  function handednessLabel(hd) {
+    if (!hd) return '';
+    var cats = hd.categories || hd;
+    if (cats && cats.length) {
+      var best = null, i;
+      for (i = 0; i < cats.length; i++) if (!best || (cats[i].score || 0) > (best.score || 0)) best = cats[i];
+      if (best) return best.categoryName || best.category || best.displayName || '';
+    }
+    return '';
+  }
+  // 검출된 최대 2손을 실제 손(left/right)으로 배정.
+  // 1순위: MediaPipe handedness → 물리적 손으로 변환.
+  // handedness 가 없으면: 한 손은 오른손(썬더 해머), 두 손은 화면 위치(왼쪽=왼손)로 근사.
+  function assignHands(lms, handednesses) {
+    var out = { left: null, right: null }, items = [], i;
+    for (i = 0; i < lms.length && i < 2; i++) {
+      var label = handednessLabel(handednesses && handednesses[i]);
+      var phys = physicalHandFromLabel(label);
+      items.push({ lm: lms[i], idx: i, phys: phys });
+    }
+    // 라벨이 있는 손 먼저 배정 (같은 손이 중복이면 한 명만)
+    for (i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.phys && !out[it.phys]) { out[it.phys] = it; it.assigned = true; }
+    }
+    // 남은 손(라벨 없음/중복)은 비어 있는 쪽으로
+    for (i = 0; i < items.length; i++) {
+      var it2 = items[i];
+      if (it2.assigned) continue;
+      if (!out.left && !out.right) {
+        // 한 손뿐: 오른손 썬더 해머 기본
+        out.right = it2; it2.assigned = true;
+      } else if (!out.left && out.right) {
+        out.left = it2; it2.assigned = true;
+      } else if (!out.right && out.left) {
+        out.right = it2; it2.assigned = true;
+      }
+    }
+    return out;
+  }
+
+  // 손 하나의 화면 좌표 · 손바닥 길이(palm, 화면 높이 대비) · 손 기울기(tilt, rad) · 손 모양
+  function handGeometry(lm) {
+    var cw = el.handCanvas ? el.handCanvas.width : (window.innerWidth || 360);
+    var ch = el.handCanvas ? el.handCanvas.height : (window.innerHeight || 640);
+    var vx = (lm[9].x - lm[0].x) * cw, vy = (lm[9].y - lm[0].y) * ch;
+    var spanPx = Math.sqrt(vx * vx + vy * vy);
+    var palm = spanPx / (ch || 1);
+    var tilt = Math.atan2(vy, S.mirrored ? -vx : vx);
+    var c = palmCenter(lm);
+    var px = S.mirrored ? 1 - c.x : c.x, py = c.y;
+    return { px: px, py: py, palm: palm, tilt: tilt, pose: classify(lm), scale: dist(lm[0], lm[9]) || 0.1 };
   }
 
   // 제스처 라벨 (열린 손바닥 open 은 대기 자세 — 라벨 없음)
   var GESTURE_LABEL = {
-    lego_hand: '🤏 레고손! 썬더 해머 소환!', grab: '✊ 잡기!',
-    thrust: '👉 번개 빔!', throw: '💨 던지기!', jump_fly: '🚀 점프 비행!', slam: '⚡ 내려찍기!',
+    lego_hand: '🤏 레고손! 무기 소환!', grab: '✊ 잡기!',
+    thrust: '👉 번개 발사!', throw: '💨 던지기!', jump_fly: '🚀 점프 비행!', slam: '⚡ 내려찍기!',
     ult: '💥 천둥 심판!!'
   };
 
   /* ------------------------------ 손 뼈대 그리기 ------------------------------ */
-  function drawSkeleton(ctx, lm, W, H, mirrored) {
+  function drawSkeleton(ctx, lm, W, H, mirrored, side) {
     if (!ctx) return false;
     if (!lm || lm.length < 21) { ctx.clearRect(0, 0, W, H); return false; }
     var pts = [], i;
@@ -412,7 +504,7 @@
       }
     }
     var palmIdx = [0, 5, 9, 13, 17];
-    ctx.fillStyle = 'rgba(127,232,255,0.14)';
+    ctx.fillStyle = side === 'left' ? 'rgba(123,252,240,0.16)' : 'rgba(127,232,255,0.14)';
     ctx.beginPath();
     ctx.moveTo(pts[palmIdx[0]].x, pts[palmIdx[0]].y);
     for (i = 1; i < palmIdx.length; i++) ctx.lineTo(pts[palmIdx[i]].x, pts[palmIdx[i]].y);
@@ -445,86 +537,90 @@
       ctx.fillText(label, tx, ty + 0.5);
     }
     var wr = pts[0];
-    var wx = Math.max(36, Math.min(W - 36, wr.x));
+    var wx = Math.max(46, Math.min(W - 46, wr.x));
     var wy = Math.min(H - 18, wr.y + 24);
     ctx.font = '800 13px Pretendard, -apple-system, sans-serif';
     ctx.fillStyle = 'rgba(4,14,22,0.82)';
-    if (ctx.fillRect) ctx.fillRect(wx - 32, wy - 11, 64, 22);
-    ctx.fillStyle = '#bff2ff';
-    ctx.fillText('내 손 ✋', wx, wy + 0.5);
+    if (ctx.fillRect) ctx.fillRect(wx - 46, wy - 11, 92, 22);
+    ctx.fillStyle = SIDE_ACCENT[side] || '#bff2ff';
+    ctx.fillText(side === 'left' ? '왼손 🖐 스톰 액스' : '오른손 ✋ 썬더 해머', wx, wy + 0.5);
     ctx.restore();
     return true;
   }
 
-  /* ------------------------------ 시간 기반 제스처 인식 ------------------------------ */
-  function emitEvent(name, opt, now) {
-    if (now - S.lastEv[name] < 250) return false;
-    S.lastEv[name] = now;
+  /* ------------------------------ 시간 기반 제스처 인식 (손마다 독립) ------------------------------ */
+  function emitEvent(side, name, opt, now) {
+    var hs = S.perHand[side];
+    if (now - hs.lastEv[name] < 250) return false;
+    hs.lastEv[name] = now;
+    hs.lastGesture = name;
     S.lastGesture = name;
-    flashGesture(GESTURE_LABEL[name] || '');
-    fire(name, opt);
+    flashGesture((side === 'left' ? '🖐 액스 · ' : '✋ 해머 · ') + (GESTURE_LABEL[name] || ''));
+    fire(name, opt, side);
     return true;
   }
 
-  function detectTemporal(pose, px, py, scale, lm, now) {
-    // 최근 0.6초 손 궤적 유지
-    var hist = S.hist;
+  function detectTemporal(side, pose, px, py, scale, lm, now) {
+    var hs = S.perHand[side];
+    var hist = hs.hist;
     hist.push({ t: now, x: px, y: py, scale: scale, pose: pose });
     while (hist.length > 1 && now - hist[0].t > 620) hist.shift();
     var prev = hist.length > 1 ? hist[hist.length - 2] : null;
-    var prevPose = S.lastPose;
+    var prevPose = hs.lastPose;
     var W = el.handCanvas ? el.handCanvas.width : 390, H = el.handCanvas ? el.handCanvas.height : 844;
 
-    // 1) 🤏 레고손 (C자) — 자세 진입 에지
-    if (pose === 'lego' && prevPose !== 'lego') emitEvent('lego_hand', null, now);
-    // 2) ✊ 잡기 — 주먹 진입 에지
-    if (pose === 'fist' && prevPose !== 'fist') emitEvent('grab', null, now);
-    // 3-a) 👉 검지로 가리키기 — 손끝 방향으로 번개 빔
+    // 1) 🤏 레고손 (C자)
+    if (pose === 'lego' && prevPose !== 'lego') emitEvent(side, 'lego_hand', null, now);
+    // 2) ✊ 잡기
+    if (pose === 'fist' && prevPose !== 'fist') emitEvent(side, 'grab', null, now);
+    // 3-a) 👉 검지로 가리키기 — 손끝 방향으로 번개 빔/저장 번개 발사
     if (pose === 'point' && prevPose !== 'point') {
       var c = palmCenter(lm);
       var tipx = S.mirrored ? 1 - lm[8].x : lm[8].x;
       var dx = (tipx - px) * W, dy = (lm[8].y - c.y) * H;
-      if (Math.sqrt(dx * dx + dy * dy) > 6) emitEvent('thrust', { dx: dx, dy: dy }, now);
-      else emitEvent('thrust', null, now);
+      if (Math.sqrt(dx * dx + dy * dy) > 6) emitEvent(side, 'thrust', { dx: dx, dy: dy }, now);
+      else emitEvent(side, 'thrust', null, now);
     }
-    // 3-b) 손을 카메라 쪽으로 확 밀기(손 크기 급확대) → 번개 빔
-    if (pose !== 'point' && now - S.lastEv.thrust > 500) {
+    // 3-b) 손을 카메라 쪽으로 확 밀기(손 크기 급확대) → 발사/빔
+    if (pose !== 'point' && now - hs.lastEv.thrust > 500) {
       var minS = scale;
       for (var i = hist.length - 1; i >= 0 && now - hist[i].t <= 340; i--) {
         if (now - hist[i].t >= 70 && hist[i].scale < minS) minS = hist[i].scale;
       }
-      if (minS > 0 && scale / minS >= 1.32 && now - S.lastEv.lego > 300) emitEvent('thrust', null, now);
+      if (minS > 0 && scale / minS >= 1.32 && now - hs.lastEv.lego > 300) emitEvent(side, 'thrust', null, now);
     }
-    // 4) 💨 빠른 손 스윙 후 펴기 → 던지기 (스윙 방향)
+    // 4) 💨 빠른 손 스윙 후 펴기 → 던지기
+    //    (스윙은 손을 쥐고 있던 자세에서의 이동만 인정 — 자세가 바뀌며 들어오는 이동을 스윙으로 오인하지 않게)
     var swingVx = 0, swingVy = 0, peak = 0;
-    if (prev && pose === 'open' && prevPose !== 'open' && now - S.lastEv.throw > 450) {
+    if (prev && pose === 'open' && prevPose !== 'open' && now - hs.lastEv.throw > 450) {
       for (var k = hist.length - 2; k >= 1; k--) {
         var dt = (hist[k].t - hist[k - 1].t) / 1000;
         if (dt <= 0) continue;
         if (now - hist[k].t > 340) break;
+        if (hist[k].pose === 'open' || hist[k - 1].pose === 'open') continue;
         var vx = (hist[k].x - hist[k - 1].x) * W, vy = (hist[k].y - hist[k - 1].y) * H;
-        var sp = Math.sqrt(vx * vx + vy * vy) / dt; // px/sec
+        var sp = Math.sqrt(vx * vx + vy * vy) / dt;
         if (sp > peak) { peak = sp; swingVx = vx; swingVy = vy; }
       }
-      if (peak > H * 1.5) emitEvent('throw', { dx: swingVx, dy: swingVy }, now);
+      if (peak > H * 1.5) emitEvent(side, 'throw', { dx: swingVx, dy: swingVy }, now);
     }
     // 5) 🚀 손을 화면 위로 확 올리기 → 점프·비행
-    if (now - S.lastEv.jump > 650) {
+    if (now - hs.lastEv.jump > 650) {
       var enteredTop = prev && prev.y >= 0.2 && py < 0.2;
       var fastUp = prev && (prev.y - py) / Math.max(1, (now - prev.t) / 1000) > 0.9 && py < 0.44;
-      if (enteredTop || fastUp) emitEvent('jump_fly', null, now);
+      if (enteredTop || fastUp) emitEvent(side, 'jump_fly', null, now);
     }
     // 6) ⚡ 공중에서 손을 아래로 확 내리치기 → 충격파
-    if (prev && now - S.lastEv.slam > 600 && py > prev.y) {
+    if (prev && now - hs.lastEv.slam > 600 && py > prev.y) {
       var vdt = (now - prev.t) / 1000;
       if (vdt > 0) {
         var vdown = (py - prev.y) / vdt;
         var wasHigh = false;
         for (var h = hist.length - 1; h >= 0 && now - hist[h].t <= 220; h--) if (hist[h].y < 0.52) wasHigh = true;
-        if (vdown > 1.1 && wasHigh && py > 0.42) emitEvent('slam', null, now);
+        if (vdown > 1.1 && wasHigh && py > 0.42) emitEvent(side, 'slam', null, now);
       }
     }
-    S.lastPose = pose;
+    hs.lastPose = pose;
   }
 
   function handsLoop() {
@@ -539,41 +635,55 @@
     try {
       var res = S.landmarker.detectForVideo(v, now);
       var lms = (res && res.landmarks) || [];
-      // --- 손 뼈대 오버레이 ---
+      var hds = (res && (res.handedness || res.handednesses)) || [];
+      var map = assignHands(lms, hds);
+      var count = (map.left ? 1 : 0) + (map.right ? 1 : 0);
+      // --- 손 뼈대 오버레이 (양손) ---
       var hc = el.handCanvas;
       if (hc) {
         var hx = hc.getContext ? hc.getContext('2d') : null;
         if (S.showSkeleton && hx) {
           hx.clearRect(0, 0, hc.width, hc.height);
-          for (var k = 0; k < lms.length && k < 2; k++) drawSkeleton(hx, lms[k], hc.width, hc.height, S.mirrored);
+          if (map.left) drawSkeleton(hx, map.left.lm, hc.width, hc.height, S.mirrored, 'left');
+          if (map.right) drawSkeleton(hx, map.right.lm, hc.width, hc.height, S.mirrored, 'right');
         }
       }
-      S.hasHand = lms.length > 0; S.handCount = lms.length;
-      if (S.hasHand) {
-        var lm = lms[0];
-        var c = palmCenter(lm);
-        var pose = classify(lm);
-        var px = S.mirrored ? 1 - c.x : c.x, py = c.y;
-        var scale = dist(lm[0], lm[9]) || 0.1;
-        S.lastLm = lm; S.lastPalm = { x: px, y: py };
-        sendFrame(true, px, py, pose, lms.length);
-        if (pose) detectTemporal(pose, px, py, scale, lm, now);
-        else { S.hist.push({ t: now, x: px, y: py, scale: scale, pose: '' }); while (S.hist.length > 1 && now - S.hist[0].t > 620) S.hist.shift(); S.lastPose = ''; }
-        S.lastFrameT = now;
-      } else {
-        S.lastLm = null; S.lastPalm = null;
-        S.hist = []; S.lastPose = ''; S.lastGesture = '';
-        sendFrame(false);
+      S.hasHand = count > 0; S.handCount = count;
+      for (var si = 0; si < SIDES.length; si++) {
+        var side = SIDES[si];
+        var item = map[side];
+        var hs = S.perHand[side];
+        if (item) {
+          var lm = item.lm;
+          var geo = handGeometry(lm);
+          hs.has = true; hs.px = geo.px; hs.py = geo.py; hs.palm = geo.palm; hs.tilt = geo.tilt;
+          S.lastLm = lm; S.lastPalm = { x: geo.px, y: geo.py };
+          S.lastPose = geo.pose || S.lastPose;
+          sendFrame(true, geo.px, geo.py, geo.pose, count, side, geo.palm, geo.tilt);
+          if (geo.pose) detectTemporal(side, geo.pose, geo.px, geo.py, geo.scale, lm, now);
+          else {
+            hs.hist.push({ t: now, x: geo.px, y: geo.py, scale: geo.scale, pose: '' });
+            while (hs.hist.length > 1 && now - hs.hist[0].t > 620) hs.hist.shift();
+            hs.lastPose = '';
+          }
+          S.lastFrameT = now;
+        } else {
+          hs.has = false; hs.pose = ''; hs.lastPose = ''; hs.lastGesture = ''; hs.hist = [];
+          sendFrame(false, 0, 0, '', count, side);
+        }
       }
     } catch (e) { /* 인식 프레임 오류는 무시 */ }
     S.busy = false;
   }
 
-  // 개발자 콘솔/테스트용: AR.simulate('lego_hand', 0.5, 0.6) / AR.trigger('slam')
+  // 개발자 콘솔/테스트용: AR.simulate('lego_hand', 0.5, 0.6) / AR.trigger('slam', null, 'left')
   window.AR = {
     state: S,
     HAND_CONNECTIONS: HAND_CONNECTIONS,
     FINGER_COLORS: FINGER_COLORS,
+    physicalHandFromLabel: physicalHandFromLabel,
+    assignHands: assignHands,
+    handGeometry: handGeometry,
     toggleCamera: function () { if (S.camOn) disableCamera(); else enableCamera(); },
     enableCamera: enableCamera,
     disableCamera: disableCamera,
@@ -581,22 +691,25 @@
     classifyLandmarks: classify,
     drawSkeleton: drawSkeleton,
     tickHands: handsLoop,
-    // 손 모양 프레임을 직접 넣어 게임 엔진 손 위치/모양 동기화
-    simulate: function (pose, x, y) {
+    // 손 모양 프레임을 직접 넣어 게임 엔진 손 위치/모양 동기화 (hand: 'left'|'right')
+    simulate: function (pose, x, y, hand) {
+      hand = hand === 'left' ? 'left' : 'right';
       if (pose) {
-        S.lastPose = pose;
-        sendFrame(true, x === undefined ? 0.5 : x, y === undefined ? 0.62 : y, pose, 1);
-        S.lastGesture = pose;
+        S.perHand[hand].lastPose = pose;
+        sendFrame(true, x === undefined ? 0.5 : x, y === undefined ? 0.62 : y, pose, 1, hand, 0.18, -Math.PI / 2);
+        S.perHand[hand].lastGesture = pose;
+        S.lastGesture = pose; S.lastPose = pose;
       } else {
-        S.lastGesture = '';
-        sendFrame(false);
+        S.perHand[hand].lastGesture = '';
+        sendFrame(false, 0, 0, '', 0, hand);
       }
     },
-    // 6개 제스처 이벤트를 직접 발동 (테스트/개발용)
-    trigger: function (name, opt) {
+    // 제스처 이벤트를 직접 발동 (테스트/개발용) — hand: 'left'|'right'|undefined
+    trigger: function (name, opt, hand) {
+      if (hand) S.perHand[hand].lastGesture = name;
       S.lastGesture = name;
       flashGesture(GESTURE_LABEL[name] || '');
-      fire(name, opt || null);
+      fire(name, opt || null, hand || undefined);
       return true;
     }
   };

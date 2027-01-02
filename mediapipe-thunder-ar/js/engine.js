@@ -1,17 +1,28 @@
 /* ============================================================================
-   미디어파이프 썬더 해머 AR — 게임 엔진 (순수 로직, DOM 의존 0)
-   - 손 제스처 6종 (MediaPipe / 터치 버튼 / 키보드 공통):
-       🤏 레고손(lego_hand) → 썬더 해머 소환 (번개 꼬리로 손으로 날아옴, summoning)
-       ✊ 잡기(grab)        → 날아오는/가까운 해머를 손에서 멈춰 장착 (held)
-       👉 앞으로 내밀기(thrust) → 내민 방향(또는 조준한 적)으로 굵은 번개 빔 발사
-       💨 던지기(throw)     → 해머가 회전하며 날아가 적 타격 후 땅에 꽂힘 (planted)
-       🚀 점프/비행(jump_fly) → 하늘로 날아오름 (alt 0→1)
-       ⚡ 내려찍기(slam)     → 공중에서 내리찍어 거대 원형 충격파 폭발
-   - ⚠ 핵심 규칙: 망치가 "가만히" 있을 때(held 정지 / planted / 공중 정지 / 소환 후
-     손 옆에서 멈춘 상태)는 적과 겹쳐 있어도 데미지 0.
-     오직 액티브 공격 판정(소환 비행 중 / 던져 날아가는 중 / 번개 빔 / 충격파)만
-     damageEnemy 를 호출한다.
-   - 좌표는 정규화(0..1) — 화면 크기가 바뀌어도 배치가 유지된다.
+   미디어파이프 썬더 해머 AR — 게임 엔진 v3 (순수 로직, DOM 의존 0)
+   ── 양손 쌍수(DUAL-WIELD) v3 ───────────────────────────────────────────────
+     · 오른손(right) = 썬더 해머(Thunder Hammer)   · 왼손(left) = 스톰 액스(Storm Axe)
+     · AR 카메라에서 두 손을 동시에 추적(HandLandmarker numHands: 2), 실제 손만 보이고
+       가짜 손은 숨긴다(G.fakeHandHidden). 손이 보이면 그 손의 무기가 자동으로 손에 장착(held).
+     · 한 손만 보이면 그 손의 무기만, 두 손이 보이면 두 무기가 동시에 — 각 손이
+       독립적으로 번개 저장 / 발사 / 회전 비행 / 내려찍기(둘 다 함께 내려찍으면 쌍둥이 충격파!)
+     · 오프라인(미니앱)은 G.slot('right'|'left'|'both') 으로 오른손 해머 · 왼손 액스 · 쌍수 동시 선택.
+   ── 기존(단일 손) 조작 6종 + v3 동작 ──────────────────────────────────────
+     🤏 레고손(lego_hand) → 무기 소환 (번개 꼬리로 손으로 날아옴, summoning)
+     ✊ 잡기(grab)        → 날아오는/가까운 무기를 손에서 멈춰 장착 (held)
+     👉 앞으로 내밀기(thrust) → 저장된 번개가 있으면 발사(비례 대미지), 없으면 번개 빔
+     💨 던지기(throw)     → 무기가 회전하며 날아가 적 타격 후 땅에 꽂힘 (planted)
+     🚀 점프/비행(jump_fly) → 하늘로 날아오름 (alt 0→1)
+     ⚡ 내려찍기(slam)     → 공중에서 급강하 → 거대 원형 충격파 폭발
+     ⚡ 번개 저장(charge)  → 손을 위로(또는 저장 버튼 홀드) → 하늘 번개를 무기 머리로 흡수
+     🔥 발사(fire)        → 저장량(0..100)에 비례한 번개 폭발 (최대 120 대미지 + 큰 넉백)
+     🌀 회전 비행(spin_fly) → 무기를 원을 그리며 흔들면 하늘로 비행 → ⚡ 급강하 충격파
+   ── ⚠ 핵심 규칙 ─────────────────────────────────────────────────────────
+     무기가 "가만히" 있을 때(held 정지 / planted / 공중 정지 / 소환 후 호버)는 적과 겹쳐도
+     데미지 0 · 궁극기 충전 0. 하늘 번개 저장(흡수)은 storedCharge 만 채우고 적 데미지 0 ·
+     궁극기 게이지 0. 오직 액티브 공격(소환 비행 / 던져 날아가는 중 / 번개 빔 / 저장 번개
+     발사 / 충격파)만 damageEnemy 를 호출한다.
+   ── 좌표는 정규화(0..1) — 화면 크기가 바뀌어도 배치가 유지된다. ────────────
    ========================================================================== */
 (function (root) {
   'use strict';
@@ -19,7 +30,7 @@
 
   var CFG = {
     HP_MAX: 100,
-    // 해머
+    // 해머 / 액스 공통
     SUMMON_T: 0.65, SUMMON_DMG: 30, SUMMON_CATCH: 0.05,
     THROW_DMG: 42, THROW_HIT_R: 0.085, THROW_MAX_T: 1.2, THROW_ARC: 0.05,
     BEAM_DMG: 26, BEAM_T: 0.3, BEAM_CD: 0.45, BEAM_LEN: 1.15, BEAM_HALF_W: 0.05, BEAM_HIT_R: 0.065,
@@ -35,10 +46,41 @@
     MAX_ENEMIES: 5,
     // 궁극기 「천둥 심판」 — 액티브 공격 적중/격파로 게이지 충전(0~100)
     ULT_MAX: 100, ULT_DMG: 180, ULT_STUN: 1.2, ULT_KNOCK: 0.26,
-    ULT_GAIN: { summon: 12, beam: 12, throw: 14, slam: 14 },
+    ULT_GAIN: { summon: 12, beam: 12, throw: 14, slam: 14, fire: 14 },
     ULT_COMBO_BONUS: 8, ULT_KILL_BONUS: 8,
     ULT_MIN_PILLARS: 6, ULT_CAST_T: 1.55, ULT_BLAST_T: 0.42, ULT_HITSTOP: 0.12,
-    ULT_SCORE_BONUS: 400, ULT_SCORE_PER_HIT: 60
+    ULT_SCORE_BONUS: 400, ULT_SCORE_PER_HIT: 60,
+    // ── v3: 실측 손맞춤 비율 (README.md 출처 참고) ──
+    //   손바닥 폭 ≈ 0.80 × (손목[0]→중지MCP[9] 길이)
+    //   썬더 해머: 머리 폭 ≈ 2.2 × 손바닥 폭 / 전체 길이 ≈ 4.5 × 손바닥 폭
+    //     art.drawHammer 도형: 머리 폭 58, 전체 길이(머리끝 -56 ~ 버트 +62) 118 → 58/118 = 0.491 ≈ 2.2/4.5
+    //   스톰 액스: 머리(초승달 칼날+가시 망치판) 폭 ≈ 2.4 × 손바닥 폭 / 전체 길이 ≈ 5.0 × 손바닥 폭
+    //     art.drawStormAxe 도형: 머리 폭 67, 전체 길이(칼날끝 -74 ~ 버트 +66) 140 → 67/140 = 0.479 ≈ 2.4/5.0
+    //   → 액스가 해머보다 손바닥 폭 기준 0.5배 더 길다(자루가 더 길다).
+    PALM_WIDTH_RATIO: 0.80,
+    HAMMER_FIT: {
+      TYPE: 'hammer', PALM_WIDTH_RATIO: 0.80, HEAD_W_RATIO: 2.2, LENGTH_RATIO: 4.5,
+      NATIVE_LEN: 118, NATIVE_HEAD_W: 58, GRIP_Y: 7, TOP_EXT: 63, BOT_EXT: 55, LEFT_EXT: 29, RIGHT_EXT: 29,
+      DEFAULT_SCALE_FRAC: 0.00122, MIN_SCALE_FRAC: 0.00105, MAX_LEN_FRAC: 0.44
+    },
+    AXE_FIT: {
+      TYPE: 'axe', PALM_WIDTH_RATIO: 0.80, HEAD_W_RATIO: 2.4, LENGTH_RATIO: 5.0,
+      NATIVE_LEN: 140, NATIVE_HEAD_W: 67, GRIP_Y: 7, TOP_EXT: 81, BOT_EXT: 59, LEFT_EXT: 36, RIGHT_EXT: 32,
+      DEFAULT_SCALE_FRAC: 0.00108, MIN_SCALE_FRAC: 0.00095, MAX_LEN_FRAC: 0.50
+    },
+    // ── v3: ⚡ 하늘 번개 저장 → 충전 → 발사 ──
+    CHARGE_MAX: 100, CHARGE_RATE: 62, CHARGE_ZONE_Y: 0.36, CHARGE_ZONE_HYST: 0.04,
+    CHARGE_BOLT_T: 0.12,
+    FIRE_BASE_DMG: 22, FIRE_BONUS_DMG: 98, FIRE_KNOCK: 0.24, FIRE_KNOCK_BASE: 0.04,
+    FIRE_T: 0.44, FIRE_CD: 0.5, FIRE_LEN: 1.05, FIRE_LEN_BONUS: 0.55,
+    FIRE_HALF_W: 0.05, FIRE_ULT_GAIN: 14,
+    // ── v3: 🌀 회전 비행 → 하늘 → ⚡ 급강하 내려찍기 ──
+    SPIN_WINDOW: 0.8, SPIN_ANGLE: 4.19, SPIN_MIN_R: 0.03, SPIN_MAX_R: 0.42,
+    SPIN_MIN_SAMPLES: 6, SPIN_CD: 1.0, SPIN_TELEPORT: 0.28, SPIN_BURST_T: 0.7,
+    SPIN_MAX_CV: 0.33, SPIN_MIN_NET: 0.85,
+    SLAM_DOWN_VEL: 2.2,
+    // ── v3: 🤝 쌍수 동시 내려찍기 보너스 ──
+    DUAL_SLAM_WINDOW: 0.3, DUAL_SLAM_RADIUS: 0.42, DUAL_SLAM_SCORE: 150
   };
 
   // 악당 — 모두 이 게임만의 오리지널 이름
@@ -49,7 +91,32 @@
     boss:   { type: 'boss',   name: '쉐도우 타이탄', icon: '👑', hp: 320, dmg: 16, speed: 0.038, adv: 0.022, lineY: 0.520, scale: 0.00125, art: 'titan', rad: 0.090, flying: false, boss: true, score: 600 }
   };
 
+  function makeWeapon(type, side) {
+    var isAxe = type === 'axe';
+    return {
+      type: type, side: side, name: isAxe ? '스톰 액스' : '썬더 해머',
+      state: 'hidden', nx: 0.5, ny: 0.34, t: 0,
+      fromNx: 0, fromNy: 0, tx: 0.5, ty: 0.34, targetId: null,
+      dur: 0.4, angle: isAxe ? -0.28 : 0.32, spin: 0, plantedAge: 0, arrived: false,
+      trail: [], hitSet: {},
+      // v3: 번개 저장 · 발사 · 회전 비행 (무기별 독립)
+      storedCharge: 0, charging: false, chargeFxT: 0, chargeFullSent: false,
+      fireCd: 0, poseFireT: 0, beamCd: 0,
+      spinHist: [], spinCd: 0, spinAngle: 0, spinRadius: 0, spinDir: 1, spinFlyT: 0,
+      slamCd: 0, slamPending: null, poseSlamT: 0,
+      holdAngle: undefined, fit: null
+    };
+  }
+  function makeCamHand() {
+    return { active: false, nx: 0.5, ny: 0.64, gesture: '', mirrored: false, stamp: -9, hands: 1, palm: 0, tilt: null };
+  }
+  function makeHandSide() {
+    return { nx: 0.5, ny: 0.64, tx: 0.5, ty: 0.64, gesture: 'open', active: true, palm: 0, tilt: null };
+  }
+
   function makeState() {
+    var hammer = makeWeapon('hammer', 'right');
+    var axe = makeWeapon('axe', 'left');
     return {
       W: 390, H: 844,
       started: false, over: false,
@@ -58,31 +125,33 @@
       score: 0, kills: 0, wave: 1, combo: 0, comboT: 0, bestCombo: 0,
       enemies: [], shots: [], fx: [], events: [], cracks: [],
       camMode: 0, arBackdrop: 0,
-      // 비행(공중)
+      // 비행(공중) — 양손 공용 고도
       flying: false, alt: 0, flyT: 0, auraT: 0,
-      // 해머 상태: hidden | summoning | held | flying | planted
-      hammer: {
-        state: 'hidden', nx: 0.5, ny: 0.34, t: 0,
-        fromNx: 0, fromNy: 0, tx: 0.5, ty: 0.34, targetId: null,
-        dur: 0.4, angle: 0.32, spin: 0, plantedAge: 0, arrived: false,
-        trail: [], hitSet: {}
-      },
-      // 번개 빔 (액티브 공격)
-      beam: null, beamCd: 0,
-      // 내려찍기
+      // 무기 2종: 오른손 썬더 해머 / 왼손 스톰 액스
+      hammer: hammer, axe: axe, weapons: [hammer, axe],
+      // 번개 빔 (액티브 공격) — 동시 발사 지원
+      beams: [], beam: null, beamCd: 0,
+      // 내려찍기 (해머는 기존 필드 G.slamPending/G.slamCd 유지, 액스는 axe.slamPending/axe.slamCd)
       slamPending: null, slamCd: 0,
       shockwaves: [],
       // 궁극기 「천둥 심판」
       ult: 0, ultCast: null, ultCount: 0, hitstop: 0,
-      // 손
-      hand: { nx: 0.5, ny: 0.64, tx: 0.5, ty: 0.64, gesture: 'open', active: true },
-      camHand: { active: false, nx: 0.5, ny: 0.64, gesture: '', mirrored: false, stamp: -9, hands: 1 },
-      poseLegoT: 0, poseThrustT: 0, poseThrowT: 0, poseSlamT: 0,
+      // 손 2개: G.hand = 오른손(겸 오프라인 가상 손), G.handL = 왼손
+      hand: makeHandSide(), handL: makeHandSide(),
+      camHand: makeCamHand(), camHandL: makeCamHand(),
+      handDetected: false, handDetectedL: false,
+      fakeHandHidden: false,
+      // 오프라인 손 선택: 'right'(오른손 해머) | 'left'(왼손 액스) | 'both'(쌍수 동시!)
+      slot: 'right', chargeHold: false,
+      dualSlamT: 0, dualSlamCount: 0, _lastSlam: null, _chargeToastT: 0,
+      handVy: 0, handVyL: 0, _prevHandY: undefined, _prevHandYL: undefined,
+      poseLegoT: 0, poseThrustT: 0, poseThrowT: 0, poseSlamT: 0, poseFireT: 0,
       spawnT: 0.6, bossPending: false,
       flash: 0, shake: 0,
       records: { bestScore: 0, bestWave: 0, bestCombo: 0, totalKills: 0 },
       nextId: 1, _lastCamG: '',
-      dmgLog: []
+      dmgLog: [],
+      hammerFit: null, axeFit: null
     };
   }
 
@@ -134,7 +203,6 @@
     var dx = (a.nx - b.nx) * G.W, dy = (a.ny - b.ny) * G.H;
     return hypot(dx, dy);
   };
-  // 점 → 선분(픽셀) 거리
   function segDist(px, py, ax, ay, bx, by) {
     var vx = bx - ax, vy = by - ay, wx = px - ax, wy = py - ay;
     var L2 = vx * vx + vy * vy;
@@ -147,6 +215,7 @@
     G.W = Math.max(240, w || 390);
     G.H = Math.max(320, h || 844);
     G.hand.tx = clamp(G.hand.tx, 0.06, 0.94); G.hand.ty = clamp(G.hand.ty, 0.2, 0.82);
+    G.handL.tx = clamp(G.handL.tx, 0.06, 0.94); G.handL.ty = clamp(G.handL.ty, 0.2, 0.82);
     return G;
   };
 
@@ -156,12 +225,13 @@
   /* ── 시작 / 리셋 ───────────────────────────────────────── */
   P.reset = function () {
     var G = this.G, rec = G.records;
-    var camMode = G.camMode, arBackdrop = G.arBackdrop, W = G.W, H = G.H;
+    var camMode = G.camMode, arBackdrop = G.arBackdrop, W = G.W, H = G.H, slot = G.slot;
     var fresh = makeState();
     for (var k in fresh) G[k] = fresh[k];
     G.records = rec;
     G.camMode = camMode; G.arBackdrop = arBackdrop;
     G.W = W; G.H = H;
+    G.slot = slot || 'right';
   };
   P.start = function () {
     var G = this.G;
@@ -184,102 +254,244 @@
   };
   P.handFrame = function (h) {
     var G = this.G;
-    if (!h || !h.active) { G.camHand.active = false; G.camHand.gesture = ''; return; }
-    G.camHand.active = true;
-    G.camHand.nx = clamp(+h.x || 0, 0, 1);
-    G.camHand.ny = clamp(+h.y || 0, 0, 1);
-    G.camHand.gesture = h.gesture || '';
-    G.camHand.mirrored = !!h.mirrored;
-    G.camHand.hands = h.hands || 1;
-    G.camHand.stamp = G.t;
+    var isLeft = !!(h && h.hand === 'left');
+    var CH = isLeft ? G.camHandL : G.camHand;
+    if (!h || !h.active) {
+      // 손이 안 보임: active 만 내리고 stamp 는 그대로 둔다(0.35초 유예 뒤 만료)
+      CH.active = false; CH.gesture = '';
+      return;
+    }
+    CH.active = true;
+    CH.nx = clamp(+h.x || 0, 0, 1);
+    CH.ny = clamp(+h.y || 0, 0, 1);
+    CH.gesture = h.gesture || '';
+    CH.mirrored = !!h.mirrored;
+    CH.hands = h.hands || 1;
+    // v3: MediaPipe 손바닥 실측값 — palm = wrist[0]→middle MCP[9] 길이(화면 높이 대비), tilt = 손 기울기(rad)
+    CH.palm = (typeof h.palm === 'number' && isFinite(h.palm) && h.palm > 0) ? clamp(h.palm, 0, 1.5) : 0;
+    CH.tilt = (typeof h.tilt === 'number' && isFinite(h.tilt)) ? h.tilt : null;
+    CH.stamp = G.t;
   };
   P.setARBackdrop = function (v, instant) {
     var G = this.G;
     G.camMode = v ? 1 : 0;
     if (instant) G.arBackdrop = G.camMode;
   };
-  P.updateHand = function (dt) {
-    var G = this.G, H = G.hand, CH = G.camHand;
-    var camFresh = CH.active && (G.t - CH.stamp) < 0.35;
-    var camera = G.arBackdrop > 0.5 || G.camMode === 1;
-    if (camera) {
+  P.weaponForSide = function (side) { return side === 'left' ? this.G.axe : this.G.hammer; };
+  P.weaponHand = function (w) { return (w && w.type === 'axe') ? this.G.handL : this.G.hand; };
+  P.camHandOf = function (w) { return (w && w.type === 'axe') ? this.G.camHandL : this.G.camHand; };
+
+  P._updateSide = function (side, dt, camMode) {
+    var G = this.G;
+    var isLeft = side === 'left';
+    var H = isLeft ? G.handL : G.hand;
+    var CH = isLeft ? G.camHandL : G.camHand;
+    var camFresh = (G.t - CH.stamp) < 0.35 && (CH.stamp > -1 || CH.active);
+    if (camMode) {
       if (camFresh) {
         H.nx = CH.nx; H.ny = CH.ny; H.tx = H.nx; H.ty = H.ny; H.active = true;
+        H.palm = CH.palm || 0; H.tilt = (CH.tilt === null || CH.tilt === undefined) ? null : CH.tilt;
       } else {
-        H.active = false;
+        H.active = false; H.palm = 0; H.tilt = null;
       }
     } else {
       var k = 1 - Math.exp(-dt * 16);
+      if (isLeft) { H.tx = G.hand.tx; H.ty = G.hand.ty; }
       H.nx += (H.tx - H.nx) * k; H.ny += (H.ty - H.ny) * k;
-      H.active = true;
+      H.active = true; H.palm = 0; H.tilt = null;
+    }
+    if (isLeft) G.handDetectedL = !!(camMode && H.active);
+    else G.handDetected = !!(camMode && H.active);
+
+    // ── AR 카메라: 손이 추적되면 그 손의 무기는 손에 자동 장착(held) — 실제 손만 보인다 ──
+    var w = this.weaponForSide(side);
+    if (camMode) {
+      if (H.active) {
+        if (w.state === 'hidden' || w.state === 'summoning') {
+          w.state = 'held'; w.arrived = true; w.trail = []; w.t = 0; w.hitSet = {}; w.targetId = null;
+          w.nx = H.nx; w.ny = H.ny; w.angle = w.type === 'axe' ? -0.28 : 0.32;
+          w.holdAngle = undefined;
+          this.emit('equip', { w: w.type, side: side, name: w.name });
+        }
+      } else {
+        if (w.state === 'held' || w.state === 'summoning' || w.state === 'planted') {
+          w.state = 'hidden'; w.trail = []; w.arrived = false; w.t = 0;
+        }
+      }
     }
     // 손 모양(시각용)
-    var cg = camera && camFresh ? CH.gesture : '';
+    var cg = camMode && camFresh ? CH.gesture : '';
     if (cg === 'lego' || cg === 'fist' || cg === 'point' || cg === 'open') H.gesture = cg;
-    else if (G.hammer.state === 'summoning' || G.poseLegoT > 0) H.gesture = 'lego';
-    else if (G.hammer.state === 'held' || G.hammer.state === 'flying') H.gesture = G.poseThrustT > 0 ? 'point' : 'fist';
+    else if (w.state === 'summoning' || G.poseLegoT > 0) H.gesture = 'lego';
+    else if (w.state === 'held' || w.state === 'flying') H.gesture = G.poseThrustT > 0 ? 'point' : 'fist';
     else if (G.poseThrustT > 0) H.gesture = 'point';
     else H.gesture = 'open';
   };
 
-  /* ── 제스처 API (6종) ─────────────────────────────────── */
-  P.gesture = function (name, opt) {
+  P.updateHand = function (dt) {
     var G = this.G;
-    if (!G.started || G.over) return false;
-    switch (name) {
-      case 'lego_hand': case 'lego': return this.doLegoHand();
-      case 'grab': case 'fist': return this.doGrab();
-      case 'thrust': case 'beam': return this.doThrust(opt);
-      case 'throw': return this.doThrow(opt);
-      case 'jump_fly': case 'jump': return this.doJumpFly();
-      case 'slam': return this.doSlam();
-      case 'ult': case 'ultimate': return this.doUltimate();
-      default: return false;
-    }
+    var camera = G.arBackdrop > 0.5 || G.camMode === 1;
+    this._updateSide('right', dt, camera);
+    this._updateSide('left', dt, camera);
+    // v3: 진짜 카메라 AR(또는 손 인식 추적) 중에는 가짜/카툰 손을 절대 그리지 않는다 → 실제 손만 보인다
+    G.fakeHandHidden = (G.camMode === 1) || (G.arBackdrop > 0.5) || G.handDetected || G.handDetectedL;
   };
 
+  /* ── 무기 선택 / 제스처 API ─────────────────────────────── */
+  // 오프라인 손 선택: 'right' → 오른손 해머 · 'left' → 왼손 액스 · 'both' → 쌍수 동시!
+  P.setSlot = function (slot) {
+    var G = this.G;
+    if (slot !== 'right' && slot !== 'left' && slot !== 'both') return false;
+    G.slot = slot;
+    this.emit('slot', { slot: slot });
+    return true;
+  };
+  P.cycleSlot = function () {
+    var s = this.G.slot;
+    return this.setSlot(s === 'right' ? 'left' : (s === 'left' ? 'both' : 'right'));
+  };
+  P.slotLabel = function (slot) {
+    slot = slot || this.G.slot;
+    return slot === 'left' ? '왼손 액스' : (slot === 'both' ? '쌍수 동시!' : '오른손 해머');
+  };
+  P.handLabel = function (side) {
+    return side === 'left' ? '왼손 스톰 액스' : '오른손 썬더 해머';
+  };
+  P.targetWeapons = function (hand) {
+    var G = this.G;
+    if (hand === 'left') return [G.axe];
+    if (hand === 'right') return [G.hammer];
+    if (G.camMode === 1) return [G.hammer, G.axe];
+    if (G.slot === 'left') return [G.axe];
+    if (G.slot === 'both') return [G.hammer, G.axe];
+    return [G.hammer];
+  };
+  P.gesture = function (name, opt, hand) {
+    var G = this.G;
+    if (!G.started || G.over) return false;
+    if (name === 'charge') return this.setChargeHold(true);
+    if (name === 'ult' || name === 'ultimate') return this.doUltimate();
+    if (name === 'jump_fly' || name === 'jump') return this.doJumpFly();
+    var list = this.targetWeapons(hand), any = false, i;
+    for (i = 0; i < list.length; i++) {
+      var w = list[i], r = false;
+      switch (name) {
+        case 'lego_hand': case 'lego': r = this.doLegoHand(w); break;
+        case 'grab': case 'fist': r = this.doGrab(w); break;
+        case 'thrust': case 'beam': r = this.doThrust(w, opt); break;
+        case 'throw': r = this.doThrow(w, opt); break;
+        case 'slam': r = this.doSlam(w); break;
+        case 'fire': case '발사': r = this.doFire(w, opt); break;
+        case 'spin_fly': case 'spin': case '회전비행': r = this.doSpinFly(w, 1); break;
+        default: r = false;
+      }
+      if (r) any = true;
+    }
+    return any;
+  };
+  // v3: 오프라인 버튼(길게 누르기) · 키보드 C 로 번개 저장 홀드 on/off
+  P.setChargeHold = function (on) {
+    var G = this.G;
+    G.chargeHold = !!on;
+    return true;
+  };
+
+  /* ── v3: 실측 손맞춤 — 손바닥(wrist→middle MCP) 길이로 무기 크기 결정 ── */
+  P.computeWeaponFit = function (w) {
+    var G = this.G, H = G.H;
+    var F = (w && w.type === 'axe') ? CFG.AXE_FIT : CFG.HAMMER_FIT;
+    var hand = this.weaponHand(w);
+    var camMode = G.camMode === 1;
+    var palm = (camMode && hand && hand.palm > 0.03) ? hand.palm : 0;
+    var fit;
+    if (palm > 0) {
+      var palmW = palm * CFG.PALM_WIDTH_RATIO;          // 손바닥 폭(화면 높이 대비)
+      var wantLen = F.LENGTH_RATIO * palmW * H;         // 실제 비율 전체 길이(px)
+      var clamped = false;
+      var maxLen = F.MAX_LEN_FRAC * H;
+      if (wantLen > maxLen) { wantLen = maxLen; clamped = true; }
+      // 화면 위/아래/좌/우로 잘리지 않게 손 위치 기준 여유 공간만큼 제한
+      var hy = clamp((hand.ny !== undefined ? hand.ny : 0.6), 0.02, 0.98) * H;
+      var hx = clamp((hand.nx !== undefined ? hand.nx : 0.5), 0.02, 0.98) * G.W;
+      var spaceUp = (hy - 6) / (F.TOP_EXT / F.NATIVE_LEN);
+      var spaceDn = (H - hy - 6) / (F.BOT_EXT / F.NATIVE_LEN);
+      var spaceL = (hx - 14) / (F.LEFT_EXT / F.NATIVE_LEN);
+      var spaceR = (G.W - hx - 14) / (F.RIGHT_EXT / F.NATIVE_LEN);
+      var minScale = F.MIN_SCALE_FRAC * H;
+      var spaceLen = Math.max(F.NATIVE_LEN * minScale, Math.min(spaceUp, spaceDn, spaceL, spaceR));
+      if (wantLen > spaceLen) { wantLen = spaceLen; clamped = true; }
+      var sc = wantLen / F.NATIVE_LEN;
+      if (sc < minScale) { sc = minScale; clamped = true; }
+      fit = { fromPalm: true, scale: sc, lengthPx: sc * F.NATIVE_LEN, headPx: sc * F.NATIVE_HEAD_W, palmSpanPx: palm * H, clamped: clamped };
+    } else {
+      var sc2 = F.DEFAULT_SCALE_FRAC * H;
+      fit = { fromPalm: false, scale: sc2, lengthPx: sc2 * F.NATIVE_LEN, headPx: sc2 * F.NATIVE_HEAD_W, palmSpanPx: 0, clamped: false };
+    }
+    return fit;
+  };
+  P.anchorAt = function (hand, angle, sc) {
+    var G = this.G, gy = CFG.HAMMER_FIT.GRIP_Y;
+    return {
+      nx: hand.nx + Math.sin(angle) * gy * sc / G.W,
+      ny: hand.ny - Math.cos(angle) * gy * sc / G.H
+    };
+  };
+  // 무기 자루의 그립 중심(손바닥에 닿아야 하는 지점)의 화면 좌표
+  P.weaponGrip = function (w) {
+    var G = this.G;
+    var F = (w.type === 'axe') ? CFG.AXE_FIT : CFG.HAMMER_FIT;
+    var sc = (w.fit && w.fit.scale) || (F.DEFAULT_SCALE_FRAC * G.H);
+    var a = w.angle || 0, gy = CFG.HAMMER_FIT.GRIP_Y;
+    return { nx: w.nx - Math.sin(a) * gy * sc / G.W, ny: w.ny + Math.cos(a) * gy * sc / G.H };
+  };
+  P.hammerGrip = function () { return this.weaponGrip(this.G.hammer); };
+
   /* ── 🤏 레고손: 소환 ───────────────────────────────────── */
-  P.doLegoHand = function () {
-    var G = this.G, hm = G.hammer;
+  P.doLegoHand = function (w) {
+    var G = this.G, hm = w || G.hammer;
     if (hm.state === 'hidden' || hm.state === 'planted') {
+      var hand = this.weaponHand(hm);
       var fromPlanted = hm.state === 'planted';
-      hm.fromNx = fromPlanted ? hm.nx : (G.hand.nx > 0.5 ? -0.28 : 1.28);
+      hm.fromNx = fromPlanted ? hm.nx : (hand.nx > 0.5 ? -0.28 : 1.28);
       hm.fromNy = fromPlanted ? hm.ny : -0.2;
       hm.state = 'summoning'; hm.t = 0; hm.arrived = false;
       hm.nx = hm.fromNx; hm.ny = hm.fromNy;
       hm.trail = []; hm.hitSet = {}; hm.targetId = null;
       G.poseLegoT = 0.4;
-      this.emit(fromPlanted ? 'recall' : 'summonStart', { fromPlanted: fromPlanted });
+      this.emit(fromPlanted ? 'recall' : 'summonStart', { fromPlanted: fromPlanted, w: hm.type });
       return true;
     }
-    if (hm.state === 'held') { this.emit('alreadyHeld'); return false; }
+    if (hm.state === 'held') { this.emit('alreadyHeld', { w: hm.type }); return false; }
     return false;
   };
 
-  /* ── ✊ 잡기: 날아오는 해머를 손에서 멈춰 장착 ─────────── */
-  P.doGrab = function () {
-    var G = this.G, hm = G.hammer, hx = G.hand.nx, hy = G.hand.ny;
+  /* ── ✊ 잡기: 날아오는 무기를 손에서 멈춰 장착 ─────────── */
+  P.doGrab = function (w) {
+    var G = this.G, hm = w || G.hammer, hand = this.weaponHand(hm), hx = hand.nx, hy = hand.ny;
     if (hm.state === 'summoning' && hm.t >= CFG.SUMMON_CATCH) {
       hm.state = 'held'; hm.arrived = true; hm.trail = []; hm.t = 0;
-      hm.nx = hx + 0.03; hm.ny = hy - 0.05; hm.angle = 0.32;
-      G.poseLegoT = 0;
-      this.emit('clang', { source: 'grab' });
+      hm.nx = hx; hm.ny = hy - 0.01; hm.angle = hm.type === 'axe' ? -0.28 : 0.32;
+      G.poseLegoT = 0; hm.holdAngle = undefined;
+      this.emit('clang', { source: 'grab', w: hm.type });
       this.addFxRing(hm.nx, hm.ny - 0.02, 0.02, 0.17, 0.42, 'rgba(160,232,255,', 4.5);
       this.addFxRing(hm.nx, hm.ny - 0.02, 0.01, 0.1, 0.3, 'rgba(255,255,255,', 2);
       G.shake = Math.max(G.shake, 0.2);
       return true;
     }
     if (hm.state === 'held') { G.poseLegoT = 0; return true; }
-    this.emit('grabMiss', { state: hm.state });
+    this.emit('grabMiss', { state: hm.state, w: hm.type });
     return false;
   };
 
-  /* ── 👉 앞으로 내밀기: 굵은 번개 빔 ────────────────────── */
-  P.doThrust = function (opt) {
-    var G = this.G, hm = G.hammer;
-    if (hm.state !== 'held') { this.emit('needHammer', { need: 'thrust' }); return false; }
-    if (G.beamCd > 0) return false;
-    var ox = G.hand.nx, oy = G.hand.ny - 0.02;
+  /* ── 👉 앞으로 내밀기: 저장된 번개가 있으면 발사, 없으면 일반 번개 빔 ── */
+  P.doThrust = function (w, opt) {
+    var G = this.G, hm = w || G.hammer;
+    if (hm.state !== 'held') { this.emit('needHammer', { need: 'thrust', w: hm.type }); return false; }
+    // v3: ⚡ 저장된 번개(hm.storedCharge > 0)가 있으면 저장 비례 "번개 폭발"을 쏜다
+    if (hm.storedCharge > 0) return this.doFire(hm, opt);
+    if (hm.beamCd > 0) return false;
+    var hand = this.weaponHand(hm);
+    var ox = hand.nx, oy = hand.ny - 0.02;
     var dx = 0, dy = -1, tgt = null;
     opt = opt || {};
     if (typeof opt.dx === 'number' && typeof opt.dy === 'number' && (opt.dx || opt.dy)) {
@@ -293,9 +505,11 @@
         dx = px / L2; dy = py / L2;
       }
     }
-    G.beamCd = CFG.BEAM_CD; G.poseThrustT = 0.35; G.poseLegoT = 0;
-    var beam = { t: CFG.BEAM_T, life: CFG.BEAM_T, nx: ox, ny: oy, dx: dx, dy: dy, len: CFG.BEAM_LEN, seed: Math.floor(this.rng() * 99999), hits: 0 };
-    G.beam = beam;
+    hm.beamCd = CFG.BEAM_CD; G.poseThrustT = 0.35; G.poseLegoT = 0;
+    if (hm === G.hammer) G.beamCd = CFG.BEAM_CD;
+    var beam = { kind: 'beam', w: hm.type, t: CFG.BEAM_T, life: CFG.BEAM_T, nx: ox, ny: oy, dx: dx, dy: dy, len: CFG.BEAM_LEN, halfW: CFG.BEAM_HALF_W, width: 7.5, seed: Math.floor(this.rng() * 99999), hits: 0 };
+    beam._inList = true;
+    G.beams.push(beam); G.beam = beam;
 
     // ── 액티브 판정: 빔 선분 위의 적에게 번개 데미지 ──
     var ax = ox * G.W, ay = oy * G.H;
@@ -308,44 +522,277 @@
       var d = segDist(ex, ey, ax, ay, bx, by);
       var R = (CFG.BEAM_HALF_W + (e.def ? e.def.rad : 0.055)) * G.H;
       if (d <= R) {
-        this.damageEnemy(e, CFG.BEAM_DMG, 'beam');
+        this.damageEnemy(e, CFG.BEAM_DMG, 'beam', hm.type);
         hits++;
         this.addFxBurst(e.nx, e.ny, 8, '#9fe8ff');
         this.addFxRing(e.nx, e.ny, 0.02, 0.12, 0.3, 'rgba(160,232,255,', 3);
-        // 살짝 밀려남
         e.nx = clamp(e.nx + dx * 0.025, 0.1, 0.9);
       }
     }
     beam.hits = hits;
-    this.emit('beam', { hits: hits });
+    this.emit('beam', { hits: hits, w: hm.type });
     G.shake = Math.max(G.shake, hits ? 0.22 : 0.12);
     return true;
   };
 
+  /* ── v3: ⚡ 하늘 번개 저장 → 충전(storedCharge 0..100) → 🔥 발사 ────────────
+     - 저장(충전)은 하늘 번개를 무기 머리로 흡수하는 것: 적 데미지 0 · 궁극기 게이지 0.
+       (오직 storedCharge 만 채운다. 정지 상태의 무기는 데미지 0 · 궁극기 0 유지)
+     - 발사: storedCharge 에 비례한 대미지(22 + 98×q → 최대 120) · 굵은 빔 · 큰 넉백.
+       발사 후 storedCharge 는 0 으로 소모된다. */
+  P.fireDamage = function (q) {
+    q = clamp(q, 0, 1);
+    return Math.round(CFG.FIRE_BASE_DMG + CFG.FIRE_BONUS_DMG * q);
+  };
+  P.fireKnock = function (q) {
+    return CFG.FIRE_KNOCK_BASE + CFG.FIRE_KNOCK * clamp(q, 0, 1);
+  };
+  P.doFire = function (w, opt) {
+    var G = this.G, hm = w || G.hammer;
+    if (!G.started || G.over) return false;
+    if (hm.state !== 'held') { this.emit('needHammer', { need: 'fire', w: hm.type }); return false; }
+    if (hm.fireCd > 0) return false;
+    if (hm.storedCharge <= 0) { this.emit('noCharge', { w: hm.type }); return false; }
+    opt = opt || {};
+    var q = clamp(hm.storedCharge / CFG.CHARGE_MAX, 0, 1);
+    var dmg = this.fireDamage(q);
+    var knock = this.fireKnock(q);
+    var hand = this.weaponHand(hm);
+    var ox = hand.nx, oy = hand.ny - 0.02;
+    var dx = 0, dy = -1, tgt = null, i, e;
+    if (typeof opt.dx === 'number' && typeof opt.dy === 'number' && (opt.dx || opt.dy)) {
+      var L = hypot(opt.dx, opt.dy) || 1;
+      dx = opt.dx / L; dy = opt.dy / L;
+    } else {
+      tgt = this.nearestEnemy(ox, oy, 1e9);
+      if (tgt) {
+        var px = (tgt.nx - ox) * G.W, py = (tgt.ny - oy) * G.H;
+        var L2 = hypot(px, py) || 1;
+        dx = px / L2; dy = py / L2;
+      }
+    }
+    hm.storedCharge = 0; hm.charging = false; hm.chargeFullSent = false; hm.chargeFxT = 0;
+    hm.fireCd = CFG.FIRE_CD; hm.poseFireT = 0.4; G.poseFireT = 0.4; G.poseThrustT = 0.35; G.poseLegoT = 0;
+    G._chargeToastT = G.t + 1.0; // 발사 직후 재충전 시작 토스트가 '번개 폭발' 토스트를 덮지 않게
+    var len = CFG.FIRE_LEN + CFG.FIRE_LEN_BONUS * q;
+    var halfW = CFG.FIRE_HALF_W * (0.65 + 1.35 * q);
+    var beam = {
+      kind: 'charged', w: hm.type, q: q, dmg: dmg, knock: knock,
+      t: CFG.FIRE_T, life: CFG.FIRE_T, nx: ox, ny: oy, dx: dx, dy: dy,
+      len: len, halfW: halfW, width: 5.5 + 8.5 * q, seed: Math.floor(this.rng() * 99999), hits: 0, _inList: true
+    };
+    G.beams.push(beam); G.beam = beam;
+    G.flash = Math.max(G.flash, 0.22 + 0.62 * q);
+    G.shake = Math.max(G.shake, 0.24 + 0.62 * q);
+    // ── 액티브 판정: 저장 번개 폭발 빔 경로 위 적에게 저장량 비례 데미지 + 넉백 ──
+    var ax = ox * G.W, ay = oy * G.H;
+    var bx = ax + dx * len * G.H, by = ay + dy * len * G.H;
+    var list = G.enemies.slice(), hits = 0;
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (e.dead) continue;
+      var ex = e.nx * G.W, ey = e.ny * G.H;
+      var d = segDist(ex, ey, ax, ay, bx, by);
+      var R = (halfW + (e.def ? e.def.rad : 0.055)) * G.H;
+      if (d <= R) {
+        var ux = (e.nx - ox) * G.W, uy = (e.ny - oy) * G.H;
+        var uL = hypot(ux, uy) || 1; ux /= uL; uy /= uL;
+        e.nx = clamp(e.nx + ux * knock, 0.1, 0.9);
+        e.ny = clamp(e.ny + uy * knock * 0.5, 0.24, 0.74);
+        e.stun = Math.max(e.stun || 0, 0.2 + 0.35 * q);
+        this.damageEnemy(e, dmg, 'fire', hm.type);
+        this.addFxBurst(e.nx, e.ny, 10 + Math.round(14 * q), q > 0.55 ? '#fff2b8' : '#9fe8ff');
+        this.addFxRing(e.nx, e.ny, 0.02, 0.12 + 0.14 * q, 0.34, 'rgba(160,232,255,', 3 + 3 * q);
+        hits++;
+      }
+    }
+    beam.hits = hits;
+    this.addFxRing(ox + dx * 0.08, oy + dy * 0.08, 0.02, 0.16 + 0.2 * q, 0.4, 'rgba(190,238,255,', 4 + 5 * q);
+    this.addFxBurst(ox + dx * 0.12, oy + dy * 0.12, 10 + Math.round(16 * q), '#d9f6ff');
+    this.addFxFloat(ox, oy - 0.1, '🔥 번개 폭발 ' + dmg + '!', '#d9f6ff');
+    this.emit('fire', { q: q, dmg: dmg, hits: hits, knock: knock, w: hm.type, name: hm.name });
+    return true;
+  };
+
+  /* ── v3: ⚡ 하늘 번개 저장 충전 업데이트 (순수 흡수: 적 데미지 0 · 궁극기 0) ── */
+  P.isWeaponChargeable = function (w) {
+    var G = this.G;
+    if (G.camMode === 1) return w.side === 'left' ? G.handDetectedL : G.handDetected;
+    if (G.slot === 'both') return true;
+    if (G.slot === 'left') return w.type === 'axe';
+    return w.type === 'hammer';
+  };
+  P.isHandRaised = function (w, zoneY) {
+    var G = this.G;
+    if (G.camMode === 1) {
+      var hand = this.weaponHand(w);
+      var CH = this.camHandOf(w);
+      var fresh = (G.t - CH.stamp) < 0.35 && hand.active;
+      return !!(fresh && hand.ny < zoneY);
+    }
+    return !!G.chargeHold;
+  };
+  P.updateCharge = function (dt) {
+    var G = this.G, i;
+    for (i = 0; i < G.weapons.length; i++) {
+      var w = G.weapons[i];
+      w.fireCd = Math.max(0, w.fireCd - dt);
+      w.poseFireT = Math.max(0, (w.poseFireT || 0) - dt);
+      var can = G.started && !G.over && w.state === 'held' && !G.slamPending && !G.axe.slamPending &&
+        this.isWeaponChargeable(w) && this.weaponHand(w).active;
+      var zone = w.charging ? CFG.CHARGE_ZONE_Y + CFG.CHARGE_ZONE_HYST : CFG.CHARGE_ZONE_Y;
+      var raised = this.isHandRaised(w, zone);
+      var was = w.charging;
+      w.charging = !!(can && raised && w.storedCharge < CFG.CHARGE_MAX);
+      if (w.charging) {
+        if (!was && G.t >= (G._chargeToastT || 0)) this.emit('chargeStart', { w: w.type, name: w.name });
+        var before = w.storedCharge;
+        w.storedCharge = Math.min(CFG.CHARGE_MAX, w.storedCharge + CFG.CHARGE_RATE * dt);
+        w.chargeFxT -= dt;
+        if (w.chargeFxT <= 0) {
+          w.chargeFxT = CFG.CHARGE_BOLT_T;
+          // 하늘 → 무기 머리로 내리꽂히는 번개 (연출 전용: 적 데미지 0, 궁극기 0)
+          var q = w.storedCharge / CFG.CHARGE_MAX;
+          var fit = w.fit || this.computeWeaponFit(w);
+          var ga = w.angle || 0.32, sc = fit.scale;
+          var headNx = w.nx + Math.sin(ga) * 41 * sc / G.W;
+          var headNy = w.ny - Math.cos(ga) * 41 * sc / G.H;
+          this.addFx({ type: 'chargeBolt', nx: headNx, ny: headNy, life: 0.18, t: 0, seed: Math.floor(this.rng() * 99999), q: q, w: w.type });
+        }
+        if (before < CFG.CHARGE_MAX && w.storedCharge >= CFG.CHARGE_MAX) {
+          w.chargeFullSent = true;
+          this.emit('chargeFull', { charge: w.storedCharge, w: w.type, name: w.name });
+        }
+      } else {
+        w.chargeFxT = 0;
+      }
+    }
+  };
+
+  /* ── v3: 🌀 회전 비행 — 무기를 원을 그리며 흔들면 하늘로! ── */
+  P.doSpinFly = function (w, dir) {
+    var G = this.G, hm = w || G.hammer;
+    if (!G.started || G.over) return false;
+    if (hm.state !== 'held') { this.emit('needHammer', { need: 'spin_fly', w: hm.type }); return false; }
+    if (G.flying || G.alt >= CFG.AIR_MIN) { this.emit('alreadyAir', { w: hm.type }); return false; }
+    if (G.slamPending || G.axe.slamPending) return false;
+    var hand = this.weaponHand(hm);
+    G.flying = true; G.spinFlyT = CFG.SPIN_BURST_T; hm.spinFlyT = CFG.SPIN_BURST_T; hm.spinCd = CFG.SPIN_CD;
+    hm.spinDir = dir === -1 ? -1 : 1;
+    hm.spinHist.length = 0; hm.spinAngle = 0;
+    this.emit('spinFly', { dir: hm.spinDir, w: hm.type, name: hm.name });
+    this.addFxRing(hand.nx, hand.ny, 0.02, 0.22, 0.42, 'rgba(160,232,255,', 4.5);
+    this.addFxRing(hand.nx, hand.ny, 0.01, 0.12, 0.3, 'rgba(255,255,255,', 2.4);
+    this.addFxBurst(hand.nx, hand.ny, 14, '#9fe8ff');
+    G.shake = Math.max(G.shake, 0.22);
+    return true;
+  };
+  P.updateSpin = function (dt) {
+    var G = this.G, wi;
+    for (wi = 0; wi < G.weapons.length; wi++) {
+      var w = G.weapons[wi];
+      w.spinCd = Math.max(0, w.spinCd - dt);
+      w.spinFlyT = Math.max(0, w.spinFlyT - dt);
+      var hand = this.weaponHand(w);
+      var sample = G.started && !G.over && w.state === 'held' && !G.flying && G.alt < CFG.AIR_MIN &&
+        !G.slamPending && !G.axe.slamPending && hand.active &&
+        (G.camMode === 1 ? (w.side === 'left' ? G.handDetectedL : G.handDetected) : this.isWeaponChargeable(w));
+      var hist = w.spinHist;
+      if (!sample) { hist.length = 0; w.spinAngle = 0; w.spinRadius = 0; continue; }
+      var x = hand.nx * G.W, y = hand.ny * G.H, now = G.t;
+      if (hist.length) {
+        var last = hist[hist.length - 1];
+        var moved = hypot(x - last.x, y - last.y);
+        if (moved > CFG.SPIN_TELEPORT * G.H) { hist.length = 0; w.spinAngle = 0; }
+        else if (moved >= 1.5) hist.push({ x: x, y: y, t: now });
+      } else hist.push({ x: x, y: y, t: now });
+      while (hist.length > 1 && now - hist[0].t > CFG.SPIN_WINDOW) hist.shift();
+      if (hist.length < CFG.SPIN_MIN_SAMPLES) { w.spinAngle = 0; continue; }
+      if (now - hist[0].t < 0.25) { w.spinAngle = 0; continue; }
+      var i, cx = 0, cy = 0;
+      for (i = 0; i < hist.length; i++) { cx += hist[i].x; cy += hist[i].y; }
+      cx /= hist.length; cy /= hist.length;
+      var rMin = 1e9, rMax = 0, rSum = 0, r2Sum = 0, sum = 0, sumAbs = 0, prevA = 0, hasPrev = false;
+      for (i = 0; i < hist.length; i++) {
+        var dx = hist[i].x - cx, dy = hist[i].y - cy, r = hypot(dx, dy);
+        if (r < rMin) rMin = r;
+        if (r > rMax) rMax = r;
+        rSum += r; r2Sum += r * r;
+        var a = Math.atan2(dy, dx);
+        if (hasPrev) {
+          var d = a - prevA;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          sum += d; sumAbs += Math.abs(d);
+        }
+        prevA = a; hasPrev = true;
+      }
+      var meanR = rSum / hist.length;
+      var rVar = Math.max(0, r2Sum / hist.length - meanR * meanR);
+      var rCV = meanR > 0 ? Math.sqrt(rVar) / meanR : 9;
+      w.spinAngle = sum; w.spinRadius = meanR; w.spinCV = rCV;
+      var minR = CFG.SPIN_MIN_R * G.H;
+      // 진짜 원 궤적만: 반지름이 고르게 유지(CV ≤ 0.30) · 한 방향으로 꾸준히(net/sumAbs ≥ 0.85) · 너무 크거나 작지 않음
+      var shaped = meanR >= minR && rMin >= minR * 0.5 && rMax <= CFG.SPIN_MAX_R * G.H &&
+        rCV <= CFG.SPIN_MAX_CV && (sumAbs > 0 && Math.abs(sum) / sumAbs >= CFG.SPIN_MIN_NET);
+      if (shaped && Math.abs(sum) >= CFG.SPIN_ANGLE && w.spinCd <= 0) {
+        var dir = sum > 0 ? 1 : -1;
+        hist.length = 0; w.spinAngle = 0;
+        this.doSpinFly(w, dir);
+      }
+    }
+  };
+  // v3: 공중에서 손을 화면 아래로 '확' 내리면 자동 급강하 내려찍기 (양손 각각 독립)
+  P.checkHandSlam = function (dt) {
+    var G = this.G;
+    if (!G.started || G.over) return;
+    if (dt > 0) {
+      var nyR = G.hand.ny;
+      if (G._prevHandY !== undefined) {
+        G.handVy = (nyR - G._prevHandY) / dt;
+        if ((G.flying || G.alt >= CFG.AIR_MIN) && G.hammer.state === 'held' && !G.slamPending && G.slamCd <= 0 &&
+            G.handVy >= CFG.SLAM_DOWN_VEL && nyR > 0.34) {
+          this.doSlam(G.hammer);
+        }
+      }
+      G._prevHandY = nyR;
+      var nyL = G.handL.ny;
+      if (G._prevHandYL !== undefined) {
+        G.handVyL = (nyL - G._prevHandYL) / dt;
+        if ((G.flying || G.alt >= CFG.AIR_MIN) && G.axe.state === 'held' && !G.axe.slamPending && G.axe.slamCd <= 0 &&
+            G.handVyL >= CFG.SLAM_DOWN_VEL && nyL > 0.34) {
+          this.doSlam(G.axe);
+        }
+      }
+      G._prevHandYL = nyL;
+    }
+  };
+
   /* ── 💨 던지기 ─────────────────────────────────────────── */
-  P.doThrow = function (opt) {
-    var G = this.G, hm = G.hammer;
-    if (hm.state !== 'held') { this.emit('needHammer', { need: 'throw' }); return false; }
+  P.doThrow = function (w, opt) {
+    var G = this.G, hm = w || G.hammer;
+    if (hm.state !== 'held') { this.emit('needHammer', { need: 'throw', w: hm.type }); return false; }
+    var hand = this.weaponHand(hm);
     opt = opt || {};
     var tgt = null, dirx = 0, diry = -1;
     if (typeof opt.dx === 'number' && typeof opt.dy === 'number' && (opt.dx || opt.dy)) {
       var L = hypot(opt.dx, opt.dy) || 1;
       dirx = opt.dx / L; diry = opt.dy / L;
-      tgt = this.bestEnemyInDir(G.hand.nx, G.hand.ny, dirx, diry);
+      tgt = this.bestEnemyInDir(hand.nx, hand.ny, dirx, diry);
     } else {
-      tgt = this.nearestEnemy(G.hand.nx, G.hand.ny, 1e9);
+      tgt = this.nearestEnemy(hand.nx, hand.ny, 1e9);
     }
     hm.state = 'flying'; hm.t = 0; hm.spin = 0;
     hm.fromNx = hm.nx; hm.fromNy = hm.ny;
     hm.trail = []; hm.hitSet = {}; hm.targetId = tgt ? tgt.id : null;
     if (tgt) { hm.tx = tgt.nx; hm.ty = tgt.ny; }
     else {
-      hm.tx = clamp(G.hand.nx + dirx * 0.45, 0.16, 0.84);
-      hm.ty = clamp(G.hand.ny - 0.02 + diry * 0.45, 0.24, 0.76);
+      hm.tx = clamp(hand.nx + dirx * 0.45, 0.16, 0.84);
+      hm.ty = clamp(hand.ny - 0.02 + diry * 0.45, 0.24, 0.76);
     }
     hm.dur = clamp(this.distPx({ nx: hm.fromNx, ny: hm.fromNy }, { nx: hm.tx, ny: hm.ty }) / (1.1 * G.H), 0.16, 0.75);
     G.poseThrowT = 0.3; G.poseLegoT = 0;
-    this.emit('throw', { target: tgt ? tgt.type : null });
+    this.emit('throw', { target: tgt ? tgt.type : null, w: hm.type });
     return true;
   };
   P.bestEnemyInDir = function (nx, ny, dx, dy) {
@@ -356,16 +803,16 @@
       var px = (e.nx - nx) * G.W, py = (e.ny - ny) * G.H;
       var d = hypot(px, py) || 1;
       var dot = (px * dx + py * dy) / d;
-      if (dot < 0.25) continue; // 뒤쪽은 제외
+      if (dot < 0.25) continue;
       if (d < bd) { bd = d; best = e; }
     }
     return best;
   };
 
-  /* ── 🚀 점프 · 비행 ─────────────────────────────────────── */
+  /* ── 🚀 점프 · 비행 (양손 공용) ─────────────────────────── */
   P.doJumpFly = function () {
     var G = this.G;
-    if (G.slamPending) return false;
+    if (G.slamPending || G.axe.slamPending) return false;
     if (!G.flying) {
       G.flying = true;
       this.emit('jumpFly');
@@ -378,36 +825,52 @@
     return true;
   };
 
-  /* ── ⚡ 내려찍기 충격파 ───────────────────────────────────── */
-  P.doSlam = function () {
-    var G = this.G, hm = G.hammer;
-    if (G.alt < CFG.AIR_MIN) { this.emit('needAir'); return false; }
-    if (hm.state !== 'held') { this.emit('needHammer', { need: 'slam' }); return false; }
-    if (G.slamCd > 0 || G.slamPending) return false;
-    G.slamCd = CFG.SLAM_CD; G.poseSlamT = 0.4;
+  /* ── ⚡ 내려찍기 충격파 (무기별 독립, 둘 다 함께면 쌍둥이 충격파!) ── */
+  P.doSlam = function (w) {
+    var G = this.G, hm = w || G.hammer;
+    if (G.alt < CFG.AIR_MIN) { this.emit('needAir', { w: hm.type }); return false; }
+    if (hm.state !== 'held') { this.emit('needHammer', { need: 'slam', w: hm.type }); return false; }
+    var cd = hm.type === 'axe' ? hm.slamCd : G.slamCd;
+    var pend = hm.type === 'axe' ? hm.slamPending : G.slamPending;
+    if (cd > 0 || pend) return false;
+    if (hm.type === 'axe') hm.slamCd = CFG.SLAM_CD; else G.slamCd = CFG.SLAM_CD;
+    hm.poseSlamT = 0.4; G.poseSlamT = 0.4;
     G.flying = false;
-    G.slamPending = { t: CFG.SLAM_DIVE_T, nx: clamp(G.hand.nx, 0.16, 0.84), ny: CFG.GROUND_Y };
-    this.emit('slamDive');
+    var hand = this.weaponHand(hm);
+    var offX = (G.camMode !== 1 && G.slot === 'both') ? (hm.type === 'axe' ? -0.04 : 0.04) : 0;
+    var p = { t: CFG.SLAM_DIVE_T, nx: clamp(hand.nx + offX, 0.16, 0.84), ny: CFG.GROUND_Y, w: hm.type };
+    if (hm.type === 'axe') hm.slamPending = p; else G.slamPending = p;
+    this.emit('slamDive', { w: hm.type });
     return true;
   };
   P.updateSlam = function (dt) {
     var G = this.G;
     G.slamCd = Math.max(0, G.slamCd - dt);
+    G.axe.slamCd = Math.max(0, G.axe.slamCd - dt);
     if (G.slamPending) {
       G.slamPending.t -= dt;
       G.alt = Math.max(0, G.alt - dt * CFG.FLY_FALL * 4);
       if (G.slamPending.t <= 0) {
         var p = G.slamPending; G.slamPending = null;
-        this.resolveSlam(p.nx, p.ny);
+        this.resolveSlam(G.hammer, p.nx, p.ny);
+      }
+    }
+    if (G.axe.slamPending) {
+      G.axe.slamPending.t -= dt;
+      G.alt = Math.max(0, G.alt - dt * CFG.FLY_FALL * 4);
+      if (G.axe.slamPending.t <= 0) {
+        var p2 = G.axe.slamPending; G.axe.slamPending = null;
+        this.resolveSlam(G.axe, p2.nx, p2.ny);
       }
     }
   };
-  P.resolveSlam = function (nx, ny) {
+  P.resolveSlam = function (w, nx, ny) {
     var G = this.G;
+    w = w || G.hammer;
     G.alt = 0; G.flying = false;
     G.flash = Math.max(G.flash, 0.8); G.shake = Math.max(G.shake, 0.72);
     var seed = Math.floor(this.rng() * 99999);
-    G.shockwaves.push({ nx: nx, ny: ny, t: 0, life: 0.62, r: CFG.SLAM_RADIUS, seed: seed });
+    G.shockwaves.push({ nx: nx, ny: ny, t: 0, life: 0.62, r: CFG.SLAM_RADIUS, seed: seed, w: w.type });
     G.cracks.push({ nx: nx, ny: ny, seed: seed, age: 0 });
     if (G.cracks.length > 5) G.cracks.shift();
     this.addFx({ type: 'skyBolt', nx: nx, ny: ny, life: 0.45, t: 0, seed: seed });
@@ -430,21 +893,35 @@
         e.nx = clamp(e.nx + ux * CFG.SLAM_KNOCK, 0.1, 0.9);
         e.ny = clamp(e.ny + uy * CFG.SLAM_KNOCK * 0.5, 0.24, 0.74);
         e.stun = Math.max(e.stun || 0, CFG.SLAM_STUN);
-        this.damageEnemy(e, CFG.SLAM_DMG, 'slam');
+        this.damageEnemy(e, CFG.SLAM_DMG, 'slam', w.type);
         hits++;
       }
     }
-    this.emit('slamStrike', { hits: hits, nx: nx, ny: ny });
+    // ── 쌍수 동시 내려찍기: 다른 무기가 0.3초 안에 가까운 곳에 내려찍으면 쌍둥이 충격파! ──
+    var ls = G._lastSlam, dual = false;
+    if (ls && ls.w !== w.type && (G.t - ls.t) <= CFG.DUAL_SLAM_WINDOW) {
+      var dd = hypot((ls.nx - nx) * G.W, (ls.ny - ny) * G.H);
+      if (dd <= 0.45 * G.H) dual = true;
+    }
+    G._lastSlam = { w: w.type, t: G.t, nx: nx, ny: ny };
+    if (dual) {
+      G.dualSlamT = 0.9; G.dualSlamCount++;
+      G.flash = Math.max(G.flash, 1); G.shake = Math.max(G.shake, 1);
+      var mx = (nx + ls.nx) / 2, my = (ny + ls.ny) / 2 - 0.04;
+      G.shockwaves.push({ nx: mx, ny: my, t: 0, life: 0.8, r: CFG.DUAL_SLAM_RADIUS, seed: seed + 501, w: 'dual' });
+      this.addFxRing(mx, my, 0.03, CFG.DUAL_SLAM_RADIUS * 1.15, 0.7, 'rgba(255,238,170,', 9);
+      this.addFxRing(mx, my, 0.03, CFG.DUAL_SLAM_RADIUS * 0.8, 0.6, 'rgba(170,240,255,', 6);
+      this.addFxBurst(mx, my, 34, '#fff2b8');
+      this.addFxFloat(mx, my - 0.14, '💥 쌍둥이 충격파!!', '#fff3bf');
+      this.addScore(CFG.DUAL_SLAM_SCORE);
+      this.emit('dualSlam', { nx: mx, ny: my, count: G.dualSlamCount });
+    }
+    this.emit('slamStrike', { hits: hits, nx: nx, ny: ny, w: w.type, dual: dual });
     this.addScore(hits ? 20 * hits : 0);
     return hits;
   };
 
-  /* ── 💥 궁극기 「천둥 심판」 ────────────────────────────────
-     - 게이지(ult 0~100)는 액티브 공격(summon/beam/throw/slam)이 적에게 적중/격파할
-       때만 찬다(gainUlt). held/planted/호버 같은 정지 상태에서는 절대 차지 않는다.
-     - 100% 완충 후 발동: 잠깐의 암전+히트스톱 → 하늘에서 거대 번개 기둥 6줄 이상
-       연속 직격 → 전체 화면 초광역 폭발. 화면 안 모든 적에게 180 데미지 +
-       강한 넉백 + 1.2초 기절. 발동 즉시 게이지는 0으로 리셋된다. */
+  /* ── 💥 궁극기 「천둥 심판」 ──────────────────────────────── */
   P.isUltReady = function () {
     var G = this.G;
     return G.ult >= CFG.ULT_MAX && !G.ultCast;
@@ -452,8 +929,8 @@
   P.gainUlt = function (src, killed) {
     var G = this.G;
     var base = CFG.ULT_GAIN[src];
-    if (!base) return 0;                       // 액티브 4종 외에는 충전 없음
-    if (G.ult >= CFG.ULT_MAX) return 0;        // 이미 완충
+    if (!base) return 0;                       // 액티브 공격 외에는 충전 없음
+    if (G.ult >= CFG.ULT_MAX) return 0;
     var comboBonus = Math.min(CFG.ULT_COMBO_BONUS, Math.max(0, G.combo - 1));
     var gain = base + comboBonus + (killed ? CFG.ULT_KILL_BONUS : 0);
     var before = G.ult;
@@ -464,14 +941,14 @@
   P.doUltimate = function () {
     var G = this.G;
     if (!G.started || G.over) return false;
-    if (G.ultCast) return false;               // 이미 시전 중
-    if (G.ult < CFG.ULT_MAX) {                 // 아직 충전 중 → 불발(피해 0 · 게이지 소비 0)
+    if (G.ultCast) return false;
+    if (G.ult < CFG.ULT_MAX) {
       this.emit('ultNotReady', { ult: Math.floor(G.ult) });
       return false;
     }
     var i, k, e;
     G.ult = 0; G.ultCount++;
-    G.hitstop = Math.max(G.hitstop, CFG.ULT_HITSTOP);   // 히트스톱(잠깐의 정지)
+    G.hitstop = Math.max(G.hitstop, CFG.ULT_HITSTOP);
     G.flash = Math.max(G.flash, 1);
     G.shake = Math.max(G.shake, 1.2);
     var seed = Math.floor(this.rng() * 99999);
@@ -483,7 +960,6 @@
       if (e.dead) continue;
       cols.push({ nx: e.nx, ny: clamp(e.ny + 0.06, 0.3, 0.72), t0: 0.08 + cols.length * 0.055, life: 0.52, seed: seed + cols.length * 37 + 11, width: 11, enemyId: e.id, impact: true });
     }
-    // 적이 적어도 화면 전체에 최소 6줄 이상 거대 번개 기둥이 쏟아진다
     var extraX = [0.16, 0.84, 0.5, 0.32, 0.68, 0.24, 0.76, 0.42, 0.58];
     for (k = 0; cols.length < CFG.ULT_MIN_PILLARS; k++) {
       cols.push({ nx: extraX[k % extraX.length], ny: 0.58 + ((k % 3) - 1) * 0.05, t0: 0.08 + cols.length * 0.055, life: 0.52, seed: seed + 500 + cols.length * 53, width: 9, enemyId: null, impact: false });
@@ -491,7 +967,6 @@
     var cast = { t: 0, life: CFG.ULT_CAST_T, seed: seed, cols: cols, blastT: CFG.ULT_BLAST_T, blastR: 0.88, cx: cx, cy: cy, hits: 0, dmg: CFG.ULT_DMG };
     G.ultCast = cast;
 
-    // ── 액티브 판정: 화면 안의 모든 적에게 180 데미지 + 강한 넉백 + 1.2초 기절 ──
     var hits = 0;
     var list2 = G.enemies.slice();
     for (i = 0; i < list2.length; i++) {
@@ -513,7 +988,6 @@
     cast.hits = hits; cast.score = bonus;
     this.addScore(bonus);
 
-    // ── 연출 FX: 초광역 충격파 · 땅 균열 · 파편 폭풍 ──
     G.shockwaves.push({ nx: cx, ny: cy, t: 0, life: 0.85, r: 0.95, seed: seed, delay: CFG.ULT_BLAST_T });
     G.shockwaves.push({ nx: cx, ny: cy, t: 0, life: 0.72, r: 0.66, seed: seed + 17, delay: CFG.ULT_BLAST_T + 0.07 });
     var crackAt = [[cx, cy], [0.24, 0.52], [0.76, 0.52], [0.36, 0.67], [0.64, 0.67]];
@@ -531,7 +1005,6 @@
     if (!uc) return;
     var prev = uc.t;
     uc.t += dt;
-    // 폭발 순간: 초광역 폭발 링 + 화면 섬광 + 강한 쉐이크
     if (uc.t >= uc.blastT && prev < uc.blastT) {
       this.addFxRing(uc.cx, uc.cy, 0.04, 0.9, 0.6, 'rgba(255,240,180,', 10);
       this.addFxRing(uc.cx, uc.cy, 0.04, 0.66, 0.5, 'rgba(190,240,255,', 6, 0.08);
@@ -551,89 +1024,109 @@
     if (uc.t >= uc.life) G.ultCast = null;
   };
 
-  /* ── 해머 업데이트 ─────────────────────────────────────── */
-  P.updateHammer = function (dt) {
-    var G = this.G, hm = G.hammer, hx = G.hand.nx, hy = G.hand.ny;
-    var targetNx = hx + 0.03, targetNy = hy - 0.05;
+  /* ── 무기 업데이트 (해머/액스 공용) ─────────────────────── */
+  P.updateWeapon = function (w, dt) {
+    var G = this.G, hand = this.weaponHand(w);
+    var hx = hand.nx, hy = hand.ny;
+    // 오프라인 쌍수: 가상 손 하나를 사이에 두고 해머는 오른쪽, 액스는 왼쪽에 나란히 쥔다
+    var anchorHand = hand;
+    if (G.camMode !== 1 && G.slot === 'both') {
+      anchorHand = { nx: clamp(hand.nx + (w.type === 'axe' ? -0.11 : 0.11), 0.08, 0.92), ny: hand.ny, palm: 0, tilt: null };
+    }
+    var fit = w.fit = this.computeWeaponFit(w);
+    var sc = fit.scale;
+    if (w === G.hammer) G.hammerFit = fit; else G.axeFit = fit;
+    var baseAngle = w.type === 'axe' ? -0.28 : 0.32;
+    var camTilt = G.camMode === 1 && hand.palm > 0.03 && hand.tilt !== null && hand.tilt !== undefined;
+    if (camTilt) {
+      // 손 기울기(손목→중지MCP)에 무기 자루를 맞춘다(위쪽 -y = 손가락 방향), ±0.95rad 제한
+      var ta = clamp(hand.tilt + Math.PI / 2 + (w.type === 'axe' ? -0.05 : 0.05), -0.95, 0.95);
+      w.holdAngle = (w.holdAngle === undefined || w.holdAngle === null) ? ta : lerp(w.holdAngle, ta, 1 - Math.exp(-dt * 14));
+      baseAngle = w.holdAngle;
+    } else {
+      w.holdAngle = undefined;
+    }
+    var rest = this.anchorAt(anchorHand, baseAngle, sc);
+    var targetNx = rest.nx, targetNy = rest.ny;
     var i, k, e, tgt, ln;
-    switch (hm.state) {
+    switch (w.state) {
       case 'hidden': break;
       case 'summoning':
-        hm.t += dt;
-        ln = hypot((targetNx - hm.fromNx) * G.W, (targetNy - hm.fromNy) * G.H);
-        hm.dur = clamp(ln / (1.25 * G.H), CFG.SUMMON_T * 0.7, CFG.SUMMON_T * 1.4);
-        k = Math.min(1, hm.t / hm.dur);
-        var arcS = Math.sin(k * Math.PI) * 0.08 * (hm.fromNx < 0 ? 1 : (hm.fromNx > 1 ? -1 : 0));
-        hm.nx = lerp(hm.fromNx, targetNx, k * k) + arcS;
-        hm.ny = lerp(hm.fromNy, targetNy, k * k) - Math.sin(k * Math.PI) * 0.07;
-        hm.angle = (1 - k) * 8.5 + 0.32 + G.t * 2;
-        hm.trail.push({ nx: hm.nx, ny: hm.ny }); if (hm.trail.length > 20) hm.trail.shift();
+        w.t += dt;
+        ln = hypot((targetNx - w.fromNx) * G.W, (targetNy - w.fromNy) * G.H);
+        w.dur = clamp(ln / (1.25 * G.H), CFG.SUMMON_T * 0.7, CFG.SUMMON_T * 1.4);
+        k = Math.min(1, w.t / w.dur);
+        var arcS = Math.sin(k * Math.PI) * 0.08 * (w.fromNx < 0 ? 1 : (w.fromNx > 1 ? -1 : 0));
+        w.nx = lerp(w.fromNx, targetNx, k * k) + arcS;
+        w.ny = lerp(w.fromNy, targetNy, k * k) - Math.sin(k * Math.PI) * 0.07;
+        w.angle = (1 - k) * 8.5 + baseAngle + G.t * 2;
+        w.trail.push({ nx: w.nx, ny: w.ny }); if (w.trail.length > 20) w.trail.shift();
         if (k < 1) {
           // ── 액티브 판정: 소환 비행 중 경로 위의 적 타격 ──
-          var ax = hm.fromNx * G.W, ay = hm.fromNy * G.H; // 이번 프레임 이동 전 위치(꼬리 끝)
-          if (hm.trail.length > 1) { ax = hm.trail[hm.trail.length - 2].nx * G.W; ay = hm.trail[hm.trail.length - 2].ny * G.H; }
-          var bx = hm.nx * G.W, by = hm.ny * G.H;
+          var ax = w.fromNx * G.W, ay = w.fromNy * G.H;
+          if (w.trail.length > 1) { ax = w.trail[w.trail.length - 2].nx * G.W; ay = w.trail[w.trail.length - 2].ny * G.H; }
+          var bx = w.nx * G.W, by = w.ny * G.H;
           for (i = 0; i < G.enemies.length; i++) {
             e = G.enemies[i];
-            if (e.dead || hm.hitSet[e.id]) continue;
+            if (e.dead || w.hitSet[e.id]) continue;
             var ex = e.nx * G.W, ey = e.ny * G.H;
             if (segDist(ex, ey, ax, ay, bx, by) <= (CFG.COLLIDE_R + (e.def ? e.def.rad : 0.055)) * G.H) {
-              hm.hitSet[e.id] = 1;
-              this.damageEnemy(e, CFG.SUMMON_DMG, 'summon');
+              w.hitSet[e.id] = 1;
+              this.damageEnemy(e, CFG.SUMMON_DMG, 'summon', w.type);
               this.addFxBurst(e.nx, e.ny, 10, '#9fe8ff');
               G.shake = Math.max(G.shake, 0.2);
             }
           }
-        } else if (!hm.arrived) {
-          hm.arrived = true;
-          this.emit('summonArrive');
+        } else if (!w.arrived) {
+          w.arrived = true;
+          this.emit('summonArrive', { w: w.type });
         } else {
           // 손 옆에서 멈춰 대기(호버): 공격 판정 없음
-          hm.nx = targetNx + Math.sin(G.t * 4.5) * 0.008;
-          hm.ny = targetNy + Math.cos(G.t * 3.7) * 0.006;
-          hm.angle = 0.32 + Math.sin(G.t * 3) * 0.05;
+          w.nx = targetNx + Math.sin(G.t * 4.5) * 0.008;
+          w.ny = targetNy + Math.cos(G.t * 3.7) * 0.006;
+          w.angle = baseAngle + Math.sin(G.t * 3) * 0.05;
         }
         break;
       case 'held':
-        hm.nx = targetNx; hm.ny = targetNy;
-        hm.angle = 0.32 + Math.sin(G.t * 3) * 0.05;
+        w.nx = targetNx; w.ny = targetNy;
+        w.angle = baseAngle + Math.sin(G.t * 3 + (w.type === 'axe' ? 1.4 : 0)) * 0.05;
         break;
       case 'flying':
-        hm.t += dt;
-        tgt = this.findEnemyById(hm.targetId);
-        if (tgt) { hm.tx = tgt.nx; hm.ty = tgt.ny; }
-        var prevNx = hm.nx, prevNy = hm.ny;
-        k = Math.min(1, hm.t / hm.dur);
-        hm.nx = lerp(hm.fromNx, hm.tx, k);
-        hm.ny = lerp(hm.fromNy, hm.ty, k) - Math.sin(k * Math.PI) * CFG.THROW_ARC;
-        hm.spin += dt * 22; hm.angle = hm.spin;
-        hm.trail.push({ nx: hm.nx, ny: hm.ny }); if (hm.trail.length > 14) hm.trail.shift();
+        w.t += dt;
+        tgt = this.findEnemyById(w.targetId);
+        if (tgt) { w.tx = tgt.nx; w.ty = tgt.ny; }
+        var prevNx = w.nx, prevNy = w.ny;
+        k = Math.min(1, w.t / w.dur);
+        w.nx = lerp(w.fromNx, w.tx, k);
+        w.ny = lerp(w.fromNy, w.ty, k) - Math.sin(k * Math.PI) * CFG.THROW_ARC;
+        w.spin += dt * 22; w.angle = w.spin;
+        w.trail.push({ nx: w.nx, ny: w.ny }); if (w.trail.length > 14) w.trail.shift();
         // ── 액티브 판정: 던져져 날아가는 동안 경로 위의 적 타격 ──
-        var pax = prevNx * G.W, pay = prevNy * G.H, pbx = hm.nx * G.W, pby = hm.ny * G.H;
+        var pax = prevNx * G.W, pay = prevNy * G.H, pbx = w.nx * G.W, pby = w.ny * G.H;
         for (i = 0; i < G.enemies.length; i++) {
           e = G.enemies[i];
-          if (e.dead || hm.hitSet[e.id]) continue;
+          if (e.dead || w.hitSet[e.id]) continue;
           var fx2 = e.nx * G.W, fy2 = e.ny * G.H;
           if (segDist(fx2, fy2, pax, pay, pbx, pby) <= (CFG.THROW_HIT_R + (e.def ? e.def.rad : 0.055) * 0.7) * G.H) {
-            hm.hitSet[e.id] = 1;
-            this.damageEnemy(e, CFG.THROW_DMG, 'throw');
+            w.hitSet[e.id] = 1;
+            this.damageEnemy(e, CFG.THROW_DMG, 'throw', w.type);
             this.addFxBurst(e.nx, e.ny, 14, '#ffe6a8');
             this.addFxRing(e.nx, e.ny, 0.02, 0.16, 0.36, 'rgba(255,230,170,', 4);
             G.shake = Math.max(G.shake, 0.28);
           }
         }
         if (k >= 1) {
-          hm.nx = clamp(tgt && !tgt.dead ? tgt.nx : hm.tx, 0.1, 0.9);
-          hm.ny = clamp((tgt && !tgt.dead ? tgt.ny : hm.ty) + 0.025, 0.26, 0.78);
-          hm.angle = 0.14; hm.plantedAge = 0; hm.state = 'planted'; hm.trail = []; hm.targetId = null;
-          this.emit('clangLand');
-          this.addFxRing(hm.nx, hm.ny - 0.01, 0.02, 0.16, 0.42, 'rgba(160,232,255,', 3.8);
+          w.nx = clamp(tgt && !tgt.dead ? tgt.nx : w.tx, 0.1, 0.9);
+          w.ny = clamp((tgt && !tgt.dead ? tgt.ny : w.ty) + 0.025, 0.26, 0.78);
+          w.angle = 0.14; w.plantedAge = 0; w.state = 'planted'; w.trail = []; w.targetId = null;
+          this.emit('clangLand', { w: w.type });
+          this.addFxRing(w.nx, w.ny - 0.01, 0.02, 0.16, 0.42, 'rgba(160,232,255,', 3.8);
           G.shake = Math.max(G.shake, 0.2);
         }
         break;
       case 'planted':
         // 땅에 꽂혀 정지 — 데미지 0 (액티브 판정 없음)
-        hm.plantedAge += dt;
+        w.plantedAge += dt;
         break;
     }
   };
@@ -718,7 +1211,6 @@
       if (e.stun > 0) { e.stun -= dt; continue; }
       e.atkCd = Math.max(0, e.atkCd - dt);
       if (e.flying) {
-        // 타이탄 드론: 상공을 활공하며 번개탄 발사
         e.nx += e.vx * dt * 0.9;
         if (e.nx < 0.14) { e.nx = 0.14; e.vx = Math.abs(e.vx); }
         if (e.nx > 0.86) { e.nx = 0.86; e.vx = -Math.abs(e.vx); }
@@ -760,7 +1252,6 @@
       var k = Math.min(1, s.t / s.dur);
       s.nx = lerp(s.fromNx !== undefined ? s.fromNx : s.nx, s.tx, k);
       s.ny = lerp(s.fromNy !== undefined ? s.fromNy : s.ny, s.ty, k);
-      if (s.fromNx === undefined) { /* 첫 프레임 기준점 고정 */ }
       if (k >= 1) {
         G.shots.splice(i, 1);
         this.addFxRing(s.tx, s.ty, 0.01, 0.1, 0.28, 'rgba(255,140,110,', 2.5);
@@ -770,7 +1261,6 @@
       }
     }
   };
-  // 적 사격 발사체 기준점 고정 (스폰 직후 1회)
   P.fixShots = function () {
     var G = this.G;
     for (var i = 0; i < G.shots.length; i++) {
@@ -780,7 +1270,7 @@
   };
 
   /* ── 데미지 / 격파 / 점수 ─────────────────────────────── */
-  P.damageEnemy = function (e, dmg, src) {
+  P.damageEnemy = function (e, dmg, src, wType) {
     var G = this.G;
     if (!e || e.dead) return false;
     e.hp -= dmg; e.hitT = 0.22;
@@ -789,14 +1279,13 @@
     if (G.combo > G.bestCombo) G.bestCombo = G.combo;
     var mult = 1 + Math.min(1.5, G.combo * 0.04);
     this.addScore(Math.round(dmg * 0.8 * mult));
-    G.dmgLog.push({ t: G.t, src: src, dmg: dmg, type: e.type });
+    G.dmgLog.push({ t: G.t, src: src, dmg: dmg, type: e.type, w: wType || null });
     if (G.dmgLog.length > 260) G.dmgLog.shift();
-    this.emit('hit', { type: e.type, src: src, dmg: dmg, combo: G.combo });
+    this.emit('hit', { type: e.type, src: src, dmg: dmg, combo: G.combo, w: wType || null });
     this.addFxFloat(e.nx, e.ny - 0.09, '-' + dmg + (G.combo >= 3 ? ' x' + G.combo : ''), src === 'ult' ? '#fff2b8' : (src === 'slam' ? '#bfeeff' : (src === 'throw' ? '#ffe2a0' : '#a8ecff')));
     var killed = e.hp <= 0;
     if (killed) this.killEnemy(e);
-    // 궁극기 게이지 충전: 액티브 공격(summon/beam/throw/slam) 적중·격파에만 (ult 제외)
-    if (src !== 'ult') this.gainUlt(src, killed);
+    if (src !== 'ult') this.gainUlt(src, killed);   // 액티브 공격 적중·격파에만 궁극기 충전
     return true;
   };
   P.killEnemy = function (e) {
@@ -852,35 +1341,63 @@
     var G = this.G;
     return '⚡ 미디어파이프 썬더 해머 AR ⚡\n' +
       '점수 ' + G.score + '점 · 웨이브 ' + G.wave + ' · 격파 ' + G.kills + ' · 최고 콤보 ' + G.bestCombo + '!\n' +
-      '🤏 레고손으로 썬더 해머를 부르고 ✊ 잡고 👉 번개! 🚀 날아서 ⚡ 내려찍기 충격파! 💥 궁극기 천둥 심판!';
+      '🤏 레고손으로 썬더 해머를 부르고 ✊ 잡고 👉 번개! 🚀 날아서 ⚡ 내려찍기 충격파! 💥 궁극기 천둥 심판!\n' +
+      '🤝 양손 쌍수: 왼손 스톰 액스 · 오른손 썬더 해머! ⚡ 하늘 번개 저장 → 🔥 발사 · 🌀 회전 비행!';
   };
 
   /* ── 현재 손 제스처 상태 뱃지 ────────────────────────────── */
+  P.badgeWeapon = function () {
+    var G = this.G, i, w;
+    for (i = 0; i < G.weapons.length; i++) { w = G.weapons[i]; if (w.charging) return w; }
+    for (i = 0; i < G.weapons.length; i++) { w = G.weapons[i]; if (w.state === 'held' && w.storedCharge >= CFG.CHARGE_MAX) return w; }
+    if (G.camMode === 1) {
+      if (G.handDetectedL && !G.handDetected) return G.axe;
+      if (G.axe.state === 'held' && G.hammer.state !== 'held') return G.axe;
+      return G.hammer;
+    }
+    if (G.slot === 'left') return G.axe;
+    if (G.slot === 'both') {
+      if (G.hammer.state !== 'held' && G.axe.state === 'held') return G.axe;
+      if (G.hammer.state === 'held' && G.axe.state === 'held') return G.hammer;
+      return G.hammer;
+    }
+    return G.hammer;
+  };
   P.getStateBadge = function () {
-    var G = this.G, hm = G.hammer;
+    var G = this.G, hm = this.badgeWeapon(), ax = G.axe, h2 = G.hammer;
     var air = G.alt >= CFG.AIR_MIN || G.flying;
-    var phase = 'lego', text = '🤏 레고손 → ✊ 잡기 → 👉 번개';
-    if (hm.state === 'summoning') {
+    var qPct = Math.floor(hm.storedCharge / CFG.CHARGE_MAX * 100);
+    var dual = G.slot === 'both' && G.camMode !== 1 && G.axe.state === 'held' && G.hammer.state === 'held';
+    var tag = dual ? '🤝 쌍수! ' : '';
+    var phase = 'lego', text = tag + '🤏 레고손 → ✊ 잡기 → 👉 번개';
+    if (G.slamPending || ax.slamPending) {
+      phase = 'slam'; text = '⚡ 내려찍는 중…!';
+    } else if (hm.charging) {
+      phase = 'charge'; text = '⚡ ' + (hm.type === 'axe' ? '액스' : '해머') + ' 하늘 번개 저장 중… ' + qPct + '%';
+    } else if (hm.state === 'held' && hm.storedCharge >= CFG.CHARGE_MAX) {
+      if (air) { phase = 'slam'; text = '⚡ ' + (hm.type === 'axe' ? '액스' : '해머') + ' 저장 완료! 👉 발사 · ⚡ 내려찍기!'; }
+      else { phase = 'fire'; text = '⚡ 번개 저장 완료! 👉 내밀거나 🔥 발사!'; }
+    } else if (hm.state === 'summoning') {
       phase = (hm.t >= hm.dur) ? 'grab' : 'lego';
       text = '🤏 레고손 소환! → ✊ 잡기!';
     } else if (hm.state === 'flying') {
-      phase = 'thrust'; text = '💨 던진 해머 비행 중!';
+      phase = 'thrust'; text = '💨 던진 ' + (hm.type === 'axe' ? '스톰 액스' : '썬더 해머') + ' 비행 중!';
     } else if (hm.state === 'held') {
-      if (air) { phase = 'slam'; text = '🚀 공중! → ⚡ 내려찍기 충격파!'; }
-      else { phase = 'thrust'; text = '✊ 장착! → 👉 번개 / 💨 던지기'; }
+      if (air) { phase = 'slam'; text = tag + '🚀 공중! → ⚡ 내려찍기 충격파!'; }
+      else if (hm.storedCharge > 0) { phase = 'fire'; text = '⚡ 번개 저장 ' + qPct + '% → 👉 발사!'; }
+      else { phase = 'thrust'; text = tag + '✊ 장착! → ⚡ 저장 · 🌀 회전 비행 · 👉 번개'; }
     } else if (hm.state === 'planted') {
       phase = 'lego'; text = '망치 꽂힘(데미지 0) → 🤏 레고손 재소환';
     } else if (air) {
       phase = 'fly'; text = '🚀 공중 부양! → ⚡ 내려찍기';
     } else {
-      phase = 'lego'; text = '🤏 레고손 → ✊ 잡기 → 👉 번개';
+      phase = 'lego'; text = tag + '🤏 레고손 → ✊ 잡기 → 👉 번개';
     }
-    if (G.slamPending) { phase = 'slam'; text = '⚡ 내려찍는 중…!'; }
     return { phase: phase, air: air, hammer: hm.state, text: text };
   };
 
   /* ── FX ────────────────────────────────────────────────── */
-  P.addFx = function (f) { this.G.fx.push(f); if (this.G.fx.length > 140) this.G.fx.shift(); };
+  P.addFx = function (f) { this.G.fx.push(f); if (this.G.fx.length > 180) this.G.fx.shift(); };
   P.addFxRing = function (nx, ny, r0, r1, life, color, width, delay) { this.addFx({ type: 'ring', nx: nx, ny: ny, r0: r0, r1: r1, life: life, t: 0, color: color || 'rgba(160,232,255,', width: width || 3, delay: delay || 0 }); };
   P.addFxFloat = function (nx, ny, text, color) { this.addFx({ type: 'float', nx: nx, ny: ny, text: text, color: color || '#fff', life: 0.9, t: 0 }); };
   P.addFxBolt = function (nx, ny, nx2, ny2, life, width) { this.addFx({ type: 'bolt', nx: nx, ny: ny, nx2: nx2, ny2: ny2, life: life, t: 0, width: width || 2 }); };
@@ -913,13 +1430,11 @@
 
   /* ── 메인 업데이트 ─────────────────────────────────────── */
   P.update = function (dt) {
-    var G = this.G;
+    var G = this.G, i;
     dt = Math.max(0, Math.min(0.05, dt || 0));
     G.t += dt;
-    // 궁극기 히트스톱: 발동 직후 잠깐 세계가 멈춘다(연출은 계속 진행)
     var frozen = false;
     if (G.hitstop > 0) { G.hitstop = Math.max(0, G.hitstop - dt); frozen = true; }
-    // AR 배경 크로스페이드
     if (G.arBackdrop !== G.camMode) {
       var sp = dt * 3.4;
       G.arBackdrop = G.camMode > G.arBackdrop ? Math.min(G.camMode, G.arBackdrop + sp) : Math.max(G.camMode, G.arBackdrop - sp);
@@ -927,15 +1442,37 @@
     G.flash = Math.max(0, G.flash - dt * 2.3);
     G.shake = Math.max(0, G.shake - dt * 1.9);
     G.hurtT = Math.max(0, G.hurtT - dt);
-    G.beamCd = Math.max(0, G.beamCd - dt);
+    for (i = 0; i < G.weapons.length; i++) {
+      var ww = G.weapons[i];
+      ww.beamCd = Math.max(0, ww.beamCd - dt);
+      ww.poseSlamT = Math.max(0, ww.poseSlamT - dt);
+    }
+    G.beamCd = G.hammer.beamCd;
     G.poseLegoT = Math.max(0, G.poseLegoT - dt);
     G.poseThrustT = Math.max(0, G.poseThrustT - dt);
     G.poseThrowT = Math.max(0, G.poseThrowT - dt);
     G.poseSlamT = Math.max(0, G.poseSlamT - dt);
-    if (G.beam) { G.beam.t -= dt; if (G.beam.t <= 0) G.beam = null; }
+    G.poseFireT = Math.max(0, G.poseFireT - dt);
+    G.dualSlamT = Math.max(0, G.dualSlamT - dt);
+    // 번개 빔 수명 (동시 발사 목록 + legacy 단일 빔)
+    if (G.beams && G.beams.length) {
+      for (i = G.beams.length - 1; i >= 0; i--) {
+        var bb = G.beams[i];
+        bb.t -= dt;
+        if (bb.t <= 0) G.beams.splice(i, 1);
+      }
+    }
+    if (G.beam && !G.beam._inList) {
+      G.beam.t -= dt;
+      if (G.beam.t <= 0) G.beam = null;
+    } else if (G.beam && G.beam.t <= 0) {
+      G.beam = (G.beams && G.beams.length) ? G.beams[G.beams.length - 1] : null;
+    }
     if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) { if (G.combo > 0) this.emit('comboEnd', { combo: G.combo }); G.combo = 0; } }
 
     this.updateHand(dt);
+    this.updateCharge(dt);
+    this.updateSpin(dt);
 
     // 비행 고도
     var targetAlt = G.flying ? 1 : 0;
@@ -961,9 +1498,10 @@
       if (G.t - G.lastHurt > 6) G.hp = Math.min(CFG.HP_MAX, G.hp + 2.5 * dt);
     }
     if (!frozen) {
-      this.updateHammer(dt);
+      for (i = 0; i < G.weapons.length; i++) this.updateWeapon(G.weapons[i], dt);
       this.updateSlam(dt);
     }
+    this.checkHandSlam(dt);
     this.updateUltimate(dt);
     this.updateFx(dt);
   };

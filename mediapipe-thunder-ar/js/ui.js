@@ -41,14 +41,42 @@
 
   /* ── HUD ────────────────────────────────────────────────── */
   function setWidth(id, pct) { var el = $(id); if (el) el.style.width = clamp(pct, 0, 100).toFixed(1) + '%'; }
-  var HINT = { lego: 'btnLego', grab: 'btnGrab', thrust: 'btnThrust', fly: 'btnJump', slam: 'btnSlam' };
+  var HINT = { lego: 'btnLego', grab: 'btnGrab', thrust: 'btnThrust', fly: 'btnJump', slam: 'btnSlam', charge: 'btnCharge', fire: 'btnFire', spin: 'btnSpin' };
   function updateHud() {
     if (!game) return;
-    var G = game.G;
+    var G = game.G, W = G.weapons || [G.hammer];
     setWidth('hpFill', G.hp / CFG.HP_MAX * 100);
     var hpT = $('hpTxt'); if (hpT) hpT.textContent = '❤️ ' + Math.ceil(G.hp);
     setWidth('altFill', G.alt * 100);
     var altT = $('altTxt'); if (altT) altT.textContent = '🚀 고도 ' + Math.round(G.alt * 100) + '%';
+    // v3: ⚡ 번개 저장 게이지 (해머·액스 두 무기 / 오프라인 손 선택 반영)
+    var chH = G.hammer.storedCharge || 0, chA = G.axe.storedCharge || 0;
+    var showBoth = G.camMode === 1 || G.slot === 'both';
+    var chMax = Math.max(chH, chA);
+    setWidth('chargeFill', chMax / CFG.CHARGE_MAX * 100);
+    var chTxt = $('chargeTxt');
+    if (chTxt) {
+      if (showBoth) chTxt.textContent = '⚡ 해머 ' + Math.floor(chH / CFG.CHARGE_MAX * 100) + '% · 액스 ' + Math.floor(chA / CFG.CHARGE_MAX * 100) + '%';
+      else if (G.slot === 'left') chTxt.textContent = '⚡ 액스 저장 ' + Math.floor(chA / CFG.CHARGE_MAX * 100) + '%';
+      else chTxt.textContent = '⚡ 번개 저장 ' + Math.floor(chH / CFG.CHARGE_MAX * 100) + '%';
+    }
+    var chBar = $('chargeBar');
+    if (chBar) {
+      chBar.classList.toggle('full', chMax >= CFG.CHARGE_MAX);
+      chBar.classList.toggle('charging', !!(G.hammer.charging || G.axe.charging));
+    }
+    var bc = $('btnCharge'); if (bc) bc.classList.toggle('active', !!(G.hammer.charging || G.axe.charging));
+    var bf = $('btnFire');
+    if (bf) {
+      var anyHeldCharge = W.some(function (w) { return w.state === 'held' && w.storedCharge > 0; });
+      bf.classList.toggle('ready', anyHeldCharge);
+    }
+    var bs = $('btnSlot');
+    if (bs) {
+      var lbl = game.slotLabel();
+      bs.textContent = (G.slot === 'both' ? '🤝 ' : (G.slot === 'left' ? '🖐 ' : '✋ ')) + lbl;
+      bs.setAttribute('data-slot', G.slot);
+    }
     var sv = $('scoreVal'); if (sv) sv.textContent = G.score;
     var t;
     t = $('chipWave'); if (t) t.textContent = '🌊 웨이브 ' + G.wave;
@@ -59,7 +87,7 @@
     var badge = $('stateBadge'), bt = $('badgeText');
     if (badge) badge.setAttribute('data-phase', b.phase);
     if (bt) bt.textContent = b.text;
-    var ids = ['btnLego', 'btnGrab', 'btnThrust', 'btnThrow', 'btnJump', 'btnSlam'];
+    var ids = ['btnLego', 'btnGrab', 'btnThrust', 'btnThrow', 'btnJump', 'btnSlam', 'btnCharge', 'btnFire', 'btnSpin'];
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]); if (el) el.classList.toggle('hint', ids[i] === HINT[b.phase]);
     }
@@ -117,6 +145,15 @@
           case 'dodged': break;
           case 'gameOver': A.thunderBoom(); showOver(); break;
           case 'start': break;
+          case 'equip': toast((d.side === 'left' ? '🖐 왼손 스톰 액스!' : '✋ 오른손 썬더 해머!') + ' 장착!', '', 1100); break;
+          case 'slot': toast((d.slot === 'both' ? '🤝 쌍수 동시! 왼손 액스 + 오른손 해머!' : (d.slot === 'left' ? '🖐 왼손 스톰 액스 선택!' : '✋ 오른손 썬더 해머 선택!')), '', 1300); break;
+          case 'chargeStart': A.chargeAbsorb(); toast('⚡ 하늘 번개가 ' + (d.w === 'axe' ? '스톰 액스' : '썬더 해머') + '로 쏟아진다! 저장 중…', '', 1300); break;
+          case 'chargeFull': A.chargeFull(); toast('⚡ 번개 저장 100% 완료! 👉 내밀거나 🔥 발사!', 'ult', 1600); break;
+          case 'noCharge': A.deny(); toast('⚡ 먼저 번개를 저장하세요! 손을 위로 올리거나 ⚡ 저장 버튼을 누르고 있어요', 'warn', 1500); break;
+          case 'fire': A.fireBlast(d.q); if (d.q > 0.7) A.thunderBoom(); toast('🔥 번개 폭발! ' + d.dmg + ' 대미지' + (d.hits > 0 ? ' (' + d.hits + '명 적중)' : ''), 'ult', 1300); break;
+          case 'spinFly': A.spinRoar(); toast('🌀 회전 비행! 하늘로 날아오른다! ⚡ 내려찍기!', '', 1400); break;
+          case 'dualSlam': A.playUltimate(); toast('⚡ 쌍둥이 충격파!! 왼손 액스 + 오른손 해머!', 'ult', 1800); break;
+          case 'alreadyAir': break;
         }
       } catch (e) {}
     }
@@ -127,6 +164,8 @@
     try { MPTH.audio.unlock(); } catch (e) {}
     game.start();
     game.G.hand.tx = 0.5; game.G.hand.ty = 0.64; game.G.hand.nx = 0.5; game.G.hand.ny = 0.64;
+    game.G.handL.tx = 0.5; game.G.handL.ty = 0.64; game.G.handL.nx = 0.5; game.G.handL.ny = 0.64;
+    game.setChargeHold(false);
     game.drainFx();
     showScreen(null);
     updateHud();
@@ -196,7 +235,7 @@
     canvas.addEventListener('pointercancel', function () { drag.down = false; });
   }
 
-  var ACT_BTN = { btnLego: 'lego_hand', btnGrab: 'grab', btnThrust: 'thrust', btnThrow: 'throw', btnJump: 'jump_fly', btnSlam: 'slam', btnUlt: 'ult' };
+  var ACT_BTN = { btnLego: 'lego_hand', btnGrab: 'grab', btnThrust: 'thrust', btnThrow: 'throw', btnJump: 'jump_fly', btnSlam: 'slam', btnFire: 'fire', btnSpin: 'spin_fly', btnUlt: 'ult' };
   function bindButtons() {
     Object.keys(ACT_BTN).forEach(function (id) {
       var el = $(id); if (!el) return;
@@ -208,6 +247,27 @@
         game.gesture(act);
         setTimeout(function () { el.classList.remove('pressed'); }, 170);
       });
+    });
+    // v3: ⚡ 번개 저장 — 누르고 있는 동안 하늘 번개를 흡수(홀드)
+    var bc = $('btnCharge');
+    if (bc) {
+      var stopCharge = function () { game.setChargeHold(false); bc.classList.remove('active', 'pressed'); };
+      bc.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        try { MPTH.audio.unlock(); } catch (err) {}
+        bc.classList.add('active', 'pressed');
+        game.setChargeHold(true);
+      });
+      bc.addEventListener('pointerup', stopCharge);
+      bc.addEventListener('pointercancel', stopCharge);
+      bc.addEventListener('pointerleave', function () { if (game.G.chargeHold) stopCharge(); });
+    }
+    // v3: 오프라인 손 선택 칩 (오른손 해머 → 왼손 액스 → 쌍수 동시!)
+    var bs = $('btnSlot');
+    if (bs) bs.addEventListener('click', function (e) {
+      e.preventDefault();
+      try { MPTH.audio.unlock(); } catch (err) {}
+      game.cycleSlot();
     });
   }
 
@@ -226,8 +286,16 @@
       else if (k === 'r' || k === '4') game.gesture('throw');
       else if (k === 'j' || k === '5') game.gesture('jump_fly');
       else if (k === 's' || k === '6') game.gesture('slam');
+      else if (k === 'c') { e.preventDefault(); game.setChargeHold(true); var bc = $('btnCharge'); if (bc) bc.classList.add('active'); }
+      else if (k === 'f') game.gesture('fire');
+      else if (k === 'g') game.gesture('spin_fly');
       else if (k === 'u' || k === ' ') { e.preventDefault(); game.gesture('ult'); }
     });
+    root.addEventListener('keyup', function (e) {
+      var k = (e.key || '').toLowerCase();
+      if (k === 'c') { game.setChargeHold(false); var bc = $('btnCharge'); if (bc) bc.classList.remove('active'); }
+    });
+    root.addEventListener('blur', function () { if (game) game.setChargeHold(false); });
   }
 
   function openHelp() {
@@ -308,10 +376,12 @@
     get state() { return game ? game.G : null; },
     start: startGame,
     restart: startGame,
-    gesture: function (name, opt) { return game.gesture(name, opt); },
+    gesture: function (name, opt, hand) { return game.gesture(name, opt, hand); },
     setHandPos: function (nx, ny) { game.setHandPos(nx, ny); },
     handFrame: function (h) { game.handFrame(h); },
     setARBackdrop: function (v, instant) { game.setARBackdrop(v, instant); },
+    setSlot: function (s) { return game.setSlot(s); },
+    cycleSlot: function () { return game.cycleSlot(); },
     copyShareText: copyShareText,
     lastShareText: '',
     lastCopyOk: false,
