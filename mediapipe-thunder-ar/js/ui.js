@@ -63,6 +63,21 @@
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]); if (el) el.classList.toggle('hint', ids[i] === HINT[b.phase]);
     }
+    // 💥 궁극기 「천둥 심판」 게이지 바 · 전용 버튼
+    var ultPct = clamp(G.ult / CFG.ULT_MAX, 0, 1) * 100;
+    setWidth('ultFill', ultPct);
+    var ultTxt = $('ultTxt'); if (ultTxt) ultTxt.textContent = '💥 천둥 심판 ' + Math.floor(ultPct) + '%';
+    var ultBar = $('ultBar'); if (ultBar) ultBar.classList.toggle('full', G.ult >= CFG.ULT_MAX);
+    var bu = $('btnUlt');
+    if (bu) {
+      var ready = G.ult >= CFG.ULT_MAX && !G.ultCast;
+      bu.classList.toggle('ready', ready);
+      bu.classList.toggle('casting', !!G.ultCast);
+      bu.setAttribute('data-ready', ready ? 'true' : 'false');
+      bu.setAttribute('aria-label', ready ? '궁극기 천둥 심판 발동 준비 완료' : '궁극기 천둥 심판 게이지 ' + Math.floor(ultPct) + '%');
+      var bp = $('ultBtnPct');
+      if (bp) bp.textContent = G.ultCast ? '발동!!' : (ready ? 'READY!' : Math.floor(ultPct) + '%');
+    }
     var bh = $('btnHint');
   }
 
@@ -87,6 +102,10 @@
           case 'flyLand': A.modeBlip(); break;
           case 'slamDive': A.whooshRise(0.14); break;
           case 'slamStrike': A.thunderBoom(); A.ultStrike(); toast('⚡ 쾅—! 충격파 폭발!', '', 1200); break;
+          case 'ultReady': A.ultimateReady(); toast('💥 천둥 심판 완충!! 아래 💥 버튼 · U · Space!', 'ult', 1900); break;
+          case 'ultNotReady': A.deny(); toast('아직 충전 중… (' + Math.floor(d.ult || 0) + '%) 공격을 맞혀 게이지를 채워!', 'warn', 1300); break;
+          case 'ultStrike': A.playUltimate(); toast('💥 천둥 심판!! 모든 악당에게 180 대미지!', 'ult', 1700); break;
+          case 'ultBlast': A.thunderBoom(); break;
           case 'needAir': A.deny(); toast('🚀 먼저 점프 비행으로 공중에 떠야 내려찍을 수 있어!', 'warn', 1500); break;
           case 'hit': if (d.src === 'throw') A.clangLight(); break;
           case 'enemyDown': if (d.boss) { A.ultStrike(); } else { A.thunderBoom(); } toast('💥 ' + (d.name || '악당') + ' 격파!', '', 1300); break;
@@ -116,7 +135,7 @@
     var G = game.G, rec = G.records;
     var ti = $('overTitle'); if (ti) ti.textContent = '쓰러졌다!';
     var sub = $('overSub');
-    if (sub) sub.textContent = '웨이브 ' + G.wave + '에서 쓰러졌어요. 🤏 소환 → ✊ 잡기 → 👉 번개 · 💨 던지기 · 🚀 비행 → ⚡ 충격파!';
+    if (sub) sub.textContent = '웨이브 ' + G.wave + '에서 쓰러졌어요. 🤏 소환 → ✊ 잡기 → 👉 번개 · 💨 던지기 · 🚀 비행 → ⚡ 충격파! 💥 궁극기는 천둥 심판!';
     var stats = $('overStats');
     if (stats) {
       var rows = [['점수', G.score], ['웨이브', G.wave], ['격파', G.kills], ['최고 콤보', G.bestCombo]];
@@ -177,7 +196,7 @@
     canvas.addEventListener('pointercancel', function () { drag.down = false; });
   }
 
-  var ACT_BTN = { btnLego: 'lego_hand', btnGrab: 'grab', btnThrust: 'thrust', btnThrow: 'throw', btnJump: 'jump_fly', btnSlam: 'slam' };
+  var ACT_BTN = { btnLego: 'lego_hand', btnGrab: 'grab', btnThrust: 'thrust', btnThrow: 'throw', btnJump: 'jump_fly', btnSlam: 'slam', btnUlt: 'ult' };
   function bindButtons() {
     Object.keys(ACT_BTN).forEach(function (id) {
       var el = $(id); if (!el) return;
@@ -207,6 +226,7 @@
       else if (k === 'r' || k === '4') game.gesture('throw');
       else if (k === 'j' || k === '5') game.gesture('jump_fly');
       else if (k === 's' || k === '6') game.gesture('slam');
+      else if (k === 'u' || k === ' ') { e.preventDefault(); game.gesture('ult'); }
     });
   }
 

@@ -32,7 +32,13 @@
     WAVE_KILLS: 5, BOSS_EVERY: 3,
     COMBO_T: 2.6,
     HURT_INVULN: 0.7,
-    MAX_ENEMIES: 5
+    MAX_ENEMIES: 5,
+    // 궁극기 「천둥 심판」 — 액티브 공격 적중/격파로 게이지 충전(0~100)
+    ULT_MAX: 100, ULT_DMG: 180, ULT_STUN: 1.2, ULT_KNOCK: 0.26,
+    ULT_GAIN: { summon: 12, beam: 12, throw: 14, slam: 14 },
+    ULT_COMBO_BONUS: 8, ULT_KILL_BONUS: 8,
+    ULT_MIN_PILLARS: 6, ULT_CAST_T: 1.55, ULT_BLAST_T: 0.42, ULT_HITSTOP: 0.12,
+    ULT_SCORE_BONUS: 400, ULT_SCORE_PER_HIT: 60
   };
 
   // 악당 — 모두 이 게임만의 오리지널 이름
@@ -66,6 +72,8 @@
       // 내려찍기
       slamPending: null, slamCd: 0,
       shockwaves: [],
+      // 궁극기 「천둥 심판」
+      ult: 0, ultCast: null, ultCount: 0, hitstop: 0,
       // 손
       hand: { nx: 0.5, ny: 0.64, tx: 0.5, ty: 0.64, gesture: 'open', active: true },
       camHand: { active: false, nx: 0.5, ny: 0.64, gesture: '', mirrored: false, stamp: -9, hands: 1 },
@@ -225,6 +233,7 @@
       case 'throw': return this.doThrow(opt);
       case 'jump_fly': case 'jump': return this.doJumpFly();
       case 'slam': return this.doSlam();
+      case 'ult': case 'ultimate': return this.doUltimate();
       default: return false;
     }
   };
@@ -428,6 +437,118 @@
     this.emit('slamStrike', { hits: hits, nx: nx, ny: ny });
     this.addScore(hits ? 20 * hits : 0);
     return hits;
+  };
+
+  /* ── 💥 궁극기 「천둥 심판」 ────────────────────────────────
+     - 게이지(ult 0~100)는 액티브 공격(summon/beam/throw/slam)이 적에게 적중/격파할
+       때만 찬다(gainUlt). held/planted/호버 같은 정지 상태에서는 절대 차지 않는다.
+     - 100% 완충 후 발동: 잠깐의 암전+히트스톱 → 하늘에서 거대 번개 기둥 6줄 이상
+       연속 직격 → 전체 화면 초광역 폭발. 화면 안 모든 적에게 180 데미지 +
+       강한 넉백 + 1.2초 기절. 발동 즉시 게이지는 0으로 리셋된다. */
+  P.isUltReady = function () {
+    var G = this.G;
+    return G.ult >= CFG.ULT_MAX && !G.ultCast;
+  };
+  P.gainUlt = function (src, killed) {
+    var G = this.G;
+    var base = CFG.ULT_GAIN[src];
+    if (!base) return 0;                       // 액티브 4종 외에는 충전 없음
+    if (G.ult >= CFG.ULT_MAX) return 0;        // 이미 완충
+    var comboBonus = Math.min(CFG.ULT_COMBO_BONUS, Math.max(0, G.combo - 1));
+    var gain = base + comboBonus + (killed ? CFG.ULT_KILL_BONUS : 0);
+    var before = G.ult;
+    G.ult = clamp(G.ult + gain, 0, CFG.ULT_MAX);
+    if (before < CFG.ULT_MAX && G.ult >= CFG.ULT_MAX) this.emit('ultReady', { ult: G.ult });
+    return G.ult - before;
+  };
+  P.doUltimate = function () {
+    var G = this.G;
+    if (!G.started || G.over) return false;
+    if (G.ultCast) return false;               // 이미 시전 중
+    if (G.ult < CFG.ULT_MAX) {                 // 아직 충전 중 → 불발(피해 0 · 게이지 소비 0)
+      this.emit('ultNotReady', { ult: Math.floor(G.ult) });
+      return false;
+    }
+    var i, k, e;
+    G.ult = 0; G.ultCount++;
+    G.hitstop = Math.max(G.hitstop, CFG.ULT_HITSTOP);   // 히트스톱(잠깐의 정지)
+    G.flash = Math.max(G.flash, 1);
+    G.shake = Math.max(G.shake, 1.2);
+    var seed = Math.floor(this.rng() * 99999);
+    var cx = 0.5, cy = 0.56;
+    var cols = [];
+    var list = G.enemies.slice();
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (e.dead) continue;
+      cols.push({ nx: e.nx, ny: clamp(e.ny + 0.06, 0.3, 0.72), t0: 0.08 + cols.length * 0.055, life: 0.52, seed: seed + cols.length * 37 + 11, width: 11, enemyId: e.id, impact: true });
+    }
+    // 적이 적어도 화면 전체에 최소 6줄 이상 거대 번개 기둥이 쏟아진다
+    var extraX = [0.16, 0.84, 0.5, 0.32, 0.68, 0.24, 0.76, 0.42, 0.58];
+    for (k = 0; cols.length < CFG.ULT_MIN_PILLARS; k++) {
+      cols.push({ nx: extraX[k % extraX.length], ny: 0.58 + ((k % 3) - 1) * 0.05, t0: 0.08 + cols.length * 0.055, life: 0.52, seed: seed + 500 + cols.length * 53, width: 9, enemyId: null, impact: false });
+    }
+    var cast = { t: 0, life: CFG.ULT_CAST_T, seed: seed, cols: cols, blastT: CFG.ULT_BLAST_T, blastR: 0.88, cx: cx, cy: cy, hits: 0, dmg: CFG.ULT_DMG };
+    G.ultCast = cast;
+
+    // ── 액티브 판정: 화면 안의 모든 적에게 180 데미지 + 강한 넉백 + 1.2초 기절 ──
+    var hits = 0;
+    var list2 = G.enemies.slice();
+    for (i = 0; i < list2.length; i++) {
+      e = list2[i];
+      if (e.dead) continue;
+      var dx = (e.nx - cx) * G.W, dy = (e.ny - cy) * G.H;
+      var d = hypot(dx, dy) || 1;
+      var ux = dx / d, uy = dy / d;
+      e.nx = clamp(e.nx + ux * CFG.ULT_KNOCK, 0.1, 0.9);
+      e.ny = clamp(e.ny + uy * CFG.ULT_KNOCK * 0.55, 0.24, 0.74);
+      e.kb = ux * 0.35;
+      this.damageEnemy(e, CFG.ULT_DMG, 'ult');
+      if (!e.dead) e.stun = Math.max(e.stun || 0, CFG.ULT_STUN);
+      this.addFxBurst(e.nx, e.ny, 14, '#fff2b8');
+      this.addFxRing(e.nx, e.ny, 0.02, 0.22, 0.4, 'rgba(255,240,180,', 5);
+      hits++;
+    }
+    var bonus = CFG.ULT_SCORE_BONUS + hits * CFG.ULT_SCORE_PER_HIT;
+    cast.hits = hits; cast.score = bonus;
+    this.addScore(bonus);
+
+    // ── 연출 FX: 초광역 충격파 · 땅 균열 · 파편 폭풍 ──
+    G.shockwaves.push({ nx: cx, ny: cy, t: 0, life: 0.85, r: 0.95, seed: seed, delay: CFG.ULT_BLAST_T });
+    G.shockwaves.push({ nx: cx, ny: cy, t: 0, life: 0.72, r: 0.66, seed: seed + 17, delay: CFG.ULT_BLAST_T + 0.07 });
+    var crackAt = [[cx, cy], [0.24, 0.52], [0.76, 0.52], [0.36, 0.67], [0.64, 0.67]];
+    for (i = 0; i < crackAt.length; i++) G.cracks.push({ nx: crackAt[i][0], ny: crackAt[i][1], seed: seed + i * 61, age: 0 });
+    while (G.cracks.length > 5) G.cracks.shift();
+    this.addFxBurst(cx, cy, 60, '#fff2b8');
+    this.addFxBurst(cx, cy, 40, '#9fe8ff');
+    this.addFxBurst(cx, cy, 24, '#ffe27a');
+
+    this.emit('ultStrike', { hits: hits, dmg: CFG.ULT_DMG, bonus: bonus, pillars: cols.length });
+    return true;
+  };
+  P.updateUltimate = function (dt) {
+    var G = this.G, uc = G.ultCast;
+    if (!uc) return;
+    var prev = uc.t;
+    uc.t += dt;
+    // 폭발 순간: 초광역 폭발 링 + 화면 섬광 + 강한 쉐이크
+    if (uc.t >= uc.blastT && prev < uc.blastT) {
+      this.addFxRing(uc.cx, uc.cy, 0.04, 0.9, 0.6, 'rgba(255,240,180,', 10);
+      this.addFxRing(uc.cx, uc.cy, 0.04, 0.66, 0.5, 'rgba(190,240,255,', 6, 0.08);
+      this.addFxRing(uc.cx, uc.cy, 0.03, 0.4, 0.4, 'rgba(255,255,255,', 4, 0.16);
+      G.shake = Math.max(G.shake, 1.15);
+      G.flash = Math.max(G.flash, 0.9);
+      this.emit('ultBlast', { hits: uc.hits });
+    }
+    if (uc.t < uc.blastT + 0.55) {
+      uc._sparkAcc = (uc._sparkAcc || 0) + dt;
+      while (uc._sparkAcc > 0.045) {
+        uc._sparkAcc -= 0.045;
+        var c = uc.cols[Math.floor(this.rng() * uc.cols.length)];
+        this.addFx({ type: 'spark', nx: c.nx + (this.rng() - 0.5) * 0.12, ny: c.ny + (this.rng() - 0.5) * 0.05, vx: (this.rng() - 0.5) * 0.7, vy: -0.3 - this.rng() * 0.5, life: 0.35 + this.rng() * 0.3, t: 0, color: this.rng() < 0.5 ? '#fff2b8' : '#9fe8ff', size: 1.8 + this.rng() * 2.8 });
+      }
+    }
+    if (uc.t >= uc.life) G.ultCast = null;
   };
 
   /* ── 해머 업데이트 ─────────────────────────────────────── */
@@ -663,7 +784,7 @@
     var G = this.G;
     if (!e || e.dead) return false;
     e.hp -= dmg; e.hitT = 0.22;
-    if (src !== 'slam') e.stun = Math.max(e.stun || 0, src === 'throw' ? 0.3 : 0.16);
+    if (src !== 'slam' && src !== 'ult') e.stun = Math.max(e.stun || 0, src === 'throw' ? 0.3 : 0.16);
     G.combo++; G.comboT = CFG.COMBO_T;
     if (G.combo > G.bestCombo) G.bestCombo = G.combo;
     var mult = 1 + Math.min(1.5, G.combo * 0.04);
@@ -671,8 +792,11 @@
     G.dmgLog.push({ t: G.t, src: src, dmg: dmg, type: e.type });
     if (G.dmgLog.length > 260) G.dmgLog.shift();
     this.emit('hit', { type: e.type, src: src, dmg: dmg, combo: G.combo });
-    this.addFxFloat(e.nx, e.ny - 0.09, '-' + dmg + (G.combo >= 3 ? ' x' + G.combo : ''), src === 'slam' ? '#bfeeff' : (src === 'throw' ? '#ffe2a0' : '#a8ecff'));
-    if (e.hp <= 0) this.killEnemy(e);
+    this.addFxFloat(e.nx, e.ny - 0.09, '-' + dmg + (G.combo >= 3 ? ' x' + G.combo : ''), src === 'ult' ? '#fff2b8' : (src === 'slam' ? '#bfeeff' : (src === 'throw' ? '#ffe2a0' : '#a8ecff')));
+    var killed = e.hp <= 0;
+    if (killed) this.killEnemy(e);
+    // 궁극기 게이지 충전: 액티브 공격(summon/beam/throw/slam) 적중·격파에만 (ult 제외)
+    if (src !== 'ult') this.gainUlt(src, killed);
     return true;
   };
   P.killEnemy = function (e) {
@@ -728,7 +852,7 @@
     var G = this.G;
     return '⚡ 미디어파이프 썬더 해머 AR ⚡\n' +
       '점수 ' + G.score + '점 · 웨이브 ' + G.wave + ' · 격파 ' + G.kills + ' · 최고 콤보 ' + G.bestCombo + '!\n' +
-      '🤏 레고손으로 썬더 해머를 부르고 ✊ 잡고 👉 번개! 🚀 날아서 ⚡ 내려찍기 충격파!';
+      '🤏 레고손으로 썬더 해머를 부르고 ✊ 잡고 👉 번개! 🚀 날아서 ⚡ 내려찍기 충격파! 💥 궁극기 천둥 심판!';
   };
 
   /* ── 현재 손 제스처 상태 뱃지 ────────────────────────────── */
@@ -757,7 +881,7 @@
 
   /* ── FX ────────────────────────────────────────────────── */
   P.addFx = function (f) { this.G.fx.push(f); if (this.G.fx.length > 140) this.G.fx.shift(); };
-  P.addFxRing = function (nx, ny, r0, r1, life, color, width) { this.addFx({ type: 'ring', nx: nx, ny: ny, r0: r0, r1: r1, life: life, t: 0, color: color || 'rgba(160,232,255,', width: width || 3 }); };
+  P.addFxRing = function (nx, ny, r0, r1, life, color, width, delay) { this.addFx({ type: 'ring', nx: nx, ny: ny, r0: r0, r1: r1, life: life, t: 0, color: color || 'rgba(160,232,255,', width: width || 3, delay: delay || 0 }); };
   P.addFxFloat = function (nx, ny, text, color) { this.addFx({ type: 'float', nx: nx, ny: ny, text: text, color: color || '#fff', life: 0.9, t: 0 }); };
   P.addFxBolt = function (nx, ny, nx2, ny2, life, width) { this.addFx({ type: 'bolt', nx: nx, ny: ny, nx2: nx2, ny2: ny2, life: life, t: 0, width: width || 2 }); };
   P.addFxSlash = function (nx, ny, dir) { this.addFx({ type: 'slash', nx: nx, ny: ny, dir: dir || 1, life: 0.24, t: 0 }); };
@@ -772,7 +896,7 @@
     for (var i = G.fx.length - 1; i >= 0; i--) {
       var f = G.fx[i];
       f.t += dt;
-      if (f.t >= f.life) { G.fx.splice(i, 1); continue; }
+      if (f.t >= f.life + (f.delay || 0)) { G.fx.splice(i, 1); continue; }
       if (f.type === 'spark') {
         f.nx += f.vx * dt; f.ny += f.vy * dt; f.vy += 0.6 * dt;
       }
@@ -783,7 +907,7 @@
     }
     for (var s = G.shockwaves.length - 1; s >= 0; s--) {
       G.shockwaves[s].t += dt;
-      if (G.shockwaves[s].t >= G.shockwaves[s].life) G.shockwaves.splice(s, 1);
+      if (G.shockwaves[s].t >= G.shockwaves[s].life + (G.shockwaves[s].delay || 0)) G.shockwaves.splice(s, 1);
     }
   };
 
@@ -792,6 +916,9 @@
     var G = this.G;
     dt = Math.max(0, Math.min(0.05, dt || 0));
     G.t += dt;
+    // 궁극기 히트스톱: 발동 직후 잠깐 세계가 멈춘다(연출은 계속 진행)
+    var frozen = false;
+    if (G.hitstop > 0) { G.hitstop = Math.max(0, G.hitstop - dt); frozen = true; }
     // AR 배경 크로스페이드
     if (G.arBackdrop !== G.camMode) {
       var sp = dt * 3.4;
@@ -825,7 +952,7 @@
       }
     } else G.flyT = 0;
 
-    if (G.started && !G.over) {
+    if (G.started && !G.over && !frozen) {
       G.runT += dt;
       this.updateSpawn(dt);
       this.updateEnemies(dt);
@@ -833,8 +960,11 @@
       this.updateShots(dt);
       if (G.t - G.lastHurt > 6) G.hp = Math.min(CFG.HP_MAX, G.hp + 2.5 * dt);
     }
-    this.updateHammer(dt);
-    this.updateSlam(dt);
+    if (!frozen) {
+      this.updateHammer(dt);
+      this.updateSlam(dt);
+    }
+    this.updateUltimate(dt);
     this.updateFx(dt);
   };
 

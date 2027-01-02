@@ -24,9 +24,10 @@
     </div>
   </div>
 
-  <div id="vitals" aria-label="체력·고도">
+  <div id="vitals" aria-label="체력·고도·궁극기">
     <div class="vbar hp"><i id="hpFill"></i><span id="hpTxt">❤️ 100</span></div>
     <div class="vbar alt"><i id="altFill"></i><span id="altTxt">🚀 고도 0%</span></div>
+    <div class="vbar ult" id="ultBar"><i id="ultFill"></i><span id="ultTxt">💥 천둥 심판 0%</span></div>
   </div>
 
   <div id="chips">
@@ -62,6 +63,10 @@
       <i>⚡</i><span>내려찍기</span><b class="keycap">S</b>
     </button>
   </nav>
+
+  <button id="btnUlt" class="ultBtn" type="button" data-act="ult" data-ready="false" aria-label="궁극기 천둥 심판 게이지 0%">
+    <i>💥</i><span>천둥 심판</span><em id="ultBtnPct">0%</em><b class="keycap">U</b>
+  </button>
 </div>
 
 <!-- ═══════════ 시작 화면 ═══════════ -->
@@ -78,6 +83,7 @@
       <li><i>💨</i><span><b>던지기</b> 회전하며 날아가 타격 후 땅에 꽂힘</span></li>
       <li><i>🚀</i><span><b>점프 비행</b> 하늘로 날아올라 번개 오라 공중 부양</span></li>
       <li><i>⚡</i><span><b>내려찍기</b> 거대 원형 푸른 충격파 폭발!</span></li>
+      <li><i>💥</i><span><b>궁극기 천둥 심판</b> 공격을 맞혀 충전 → 모든 적에게 180 대미지!</span></li>
     </ul>
 
     <button id="btnStart" class="startBtn" type="button"><i>⚡</i> 게임 시작</button>
@@ -113,11 +119,13 @@
       <li><b>👉 검지로 앞을 가리키기</b> 또는 <b>손을 카메라 쪽으로 확 밀기</b> → 내민 방향으로 번개 빔!</li>
       <li><b>💨 손을 빠르게 휘두른 뒤 펴기</b> → 그 방향으로 해머를 던져요.</li>
       <li><b>🚀 손을 화면 위로 확 올리기</b> → 하늘로 날아올라요. 공중에서 손을 아래로 내리치면 <b>⚡ 내려찍기 충격파</b>!</li>
+      <li><b>💥 궁극기 천둥 심판</b> → 공격을 맞히면 궁극기 게이지가 차요. 100% 완충되면 화면 아래 <b>💥 천둥 심판</b> 버튼을 톡 누르세요! (하늘에서 번개 기둥이 쏟아져 화면 안 모든 악당에게 <b>180 대미지</b> + 기절!)</li>
     </ul>
     <h4>🎮 오프라인(미니앱) · 터치/키보드</h4>
     <ul>
       <li>화면을 끌면 가상 손이 따라와요. 아래 큰 제스처 버튼 6개를 누르세요.</li>
       <li><b>Q</b> 레고손 소환 · <b>W</b> 잡기 · <b>E</b> 앞으로 번개 · <b>R</b> 던지기 · <b>J</b> 점프 비행 · <b>S</b> 내려찍기</li>
+      <li><b>💥 천둥 심판</b>: 100% 완충되면 버튼 톡 또는 키보드 <b>U</b>·<b>Space</b>! 게이지는 적을 때려야 차요.</li>
     </ul>
     <p class="sheetNote">망치가 가만히 있을 때(손에 들고 정지·땅에 꽂힘·공중 정지)는 악당과 겹쳐도 데미지가 0이에요. 소환 비행·던져 날아가는 중·번개 빔·내려찍기 충격파일 때만 악당 피가 닳아요!<br>카메라·손 인식은 웹 AR 빌드(HTTPS)에서만 동작해요. 미니앱(오프라인)에서는 가상 손으로 똑같이 플레이할 수 있어요.</p>
   </div>

@@ -228,6 +228,46 @@
     noise(0.2, 0.4, 'highpass', 3000, 1000, 0.01);
     osc('sine', 60, 30, 0.8, 0.5, 0.02);
   }
+  // 궁극기 「천둥 심판」 충전 완료 — 반짝이고 웅장하게 올라가는 차임
+  function ultimateReady() {
+    if (!ok()) return;
+    osc('triangle', 392, 392, 0.16, 0.16);
+    osc('triangle', 523, 523, 0.18, 0.16, 0.08);
+    osc('triangle', 659, 659, 0.2, 0.16, 0.16);
+    osc('triangle', 784, 1046, 0.42, 0.2, 0.24, 'lin');
+    osc('sine', 1308, 1568, 0.5, 0.1, 0.3);
+    noise(0.5, 0.16, 'bandpass', 600, 4200, 0.1, 1.6);
+    osc('sine', 70, 140, 0.45, 0.22, 0.12, 'lin');
+  }
+  // 궁극기 「천둥 심판」 발동 — 암전 웅— + 6연속 천둥 직격 + 초저음 붐 + 전기 폭발
+  function playUltimate() {
+    if (!ok()) return;
+    // 1) 발동 직전 암전: 낮게 모이는 전류 + 상승 웅—
+    osc('sawtooth', 48, 120, 0.34, 0.26);
+    osc('sine', 36, 90, 0.34, 0.3);
+    noise(0.34, 0.28, 'bandpass', 180, 2600, 0, 1.2);
+    // 2) 하늘에서 꽂히는 번개 기둥 6연타 (시차를 두고 연속 천둥)
+    for (var i = 0; i < 6; i++) {
+      var d = 0.1 + i * 0.065;
+      noise(0.34, 0.3, 'lowpass', 3600, 220, d);
+      noise(0.075, 0.24, 'highpass', 3200, 1500, d);
+      osc('square', 980 + i * 130, 130, 0.13, 0.1, d);
+      osc('sine', 110, 46, 0.26, 0.24, d + 0.01);
+    }
+    // 3) 초광역 대폭발: 강렬한 천둥 굉음 + 초저음 붐 + 전기 파열
+    var tb = 0.42;
+    noise(2.3, 0.68, 'lowpass', 1100, 42, tb);
+    noise(0.55, 0.52, 'highpass', 2800, 600, tb);
+    noise(0.3, 0.36, 'bandpass', 900, 240, tb + 0.03, 1.2);
+    osc('sine', 130, 24, 1.6, 0.7, tb);
+    osc('triangle', 200, 38, 0.95, 0.32, tb + 0.02);
+    osc('sawtooth', 72, 26, 1.2, 0.34, tb);
+    // 4) 잔류 지지직 전기 폭발
+    for (var k = 0; k < 5; k++) {
+      noise(0.05, 0.16, 'highpass', 2300 + k * 320, 1100, tb + 0.36 + k * 0.11);
+      osc('sawtooth', 1400 - k * 130, 90, 0.05, 0.06, tb + 0.36 + k * 0.11);
+    }
+  }
   function tame() {
     chime();
     osc('sine', 392, 523, 0.5, 0.1, 0.05, 'lin');
@@ -268,6 +308,7 @@
     roar: roar, growl: growl, stomp: stomp, heartbeat: heartbeat, chime: chime, chomp: chomp,
     chop: chop, clink: clink, flareLaunch: flareLaunch, flareBoom: flareBoom, fireCrackle: fireCrackle,
     hurt: hurt, deny: deny, modeBlip: modeBlip, ultCharge: ultCharge, ultStrike: ultStrike,
+    ultimateReady: ultimateReady, playUltimate: playUltimate,
     tame: tame, dawn: dawn
   };
 })(typeof window !== 'undefined' ? window : globalThis);

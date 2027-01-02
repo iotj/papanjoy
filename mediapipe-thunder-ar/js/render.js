@@ -166,7 +166,9 @@
     var A = MPTH.art;
     for (var i = 0; i < G.shockwaves.length; i++) {
       var s = G.shockwaves[i];
-      var k = clamp(s.t / s.life, 0, 1);
+      var dly = s.delay || 0;
+      if (s.t < dly) continue;
+      var k = clamp((s.t - dly) / s.life, 0, 1);
       var x = s.nx * W, y = s.ny * H;
       var r = lerp(0.03, s.r, Math.pow(k, 0.55)) * H;
       // 푸른 원형 파동 (바닥 원근감: 세로로 납작한 타원 + 원형 링)
@@ -251,7 +253,9 @@
     var A = MPTH.art;
     for (var i = 0; i < G.fx.length; i++) {
       var f = G.fx[i];
-      var k = clamp(f.t / f.life, 0, 1);
+      var dly = f.delay || 0;
+      if (f.t < dly) continue;
+      var k = clamp((f.t - dly) / f.life, 0, 1);
       var x = f.nx * W, y = f.ny * H;
       if (f.type === 'ring') {
         var r = lerp(f.r0, f.r1, k) * H;
@@ -360,6 +364,104 @@
     ctx.restore();
   }
 
+  /* ── 💥 궁극기 「천둥 심판」 연출 ─────────────────────────
+     암전 → 하늘에서 거대 청백/황금 번개 기둥 6줄 이상 직격 →
+     전체 화면 초광역 폭발 충격파 + 땅 균열 + 파편 폭풍 + 배너. */
+  function drawUltimateLayer(ctx, G, W, H) {
+    var uc = G.ultCast;
+    if (!uc) return;
+    var A = MPTH.art, t = uc.t;
+    var blastT = uc.blastT || 0.42;
+    // 1) 발동 암전: 시작 순간 아주 짙게 → 번개 기둥과 함께 서서히 걷힌다
+    var dark = t < 0.14 ? 0.82 : Math.max(0, 0.4 * (1 - (t - 0.14) / 0.9));
+    if (dark > 0.01) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(1,4,10,' + dark.toFixed(3) + ')';
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    // 2) 하늘에서 쏟아지는 거대 번개 기둥 (적 위치 + 화면 전체 최소 6줄)
+    for (var i = 0; i < uc.cols.length; i++) {
+      var c = uc.cols[i];
+      if (t < c.t0) continue;
+      var age = t - c.t0;
+      if (age > c.life) continue;
+      var k = age / c.life;
+      var x = c.nx * W, y = c.ny * H;
+      var fade = k < 0.7 ? 1 : (1 - (k - 0.7) / 0.3);
+      var flick = 0.78 + 0.22 * Math.sin(t * 70 + i * 2.3);
+      var cw = c.width || 10;
+      var topX = x + Math.sin(c.seed) * W * 0.06;
+      ctx.save();
+      ctx.globalAlpha = clamp(fade * flick, 0, 1);
+      // 기둥 빛줄기 (위는 옅고 아래 착탄점은 하얗게)
+      var grad = ctx.createLinearGradient(topX, 0, x, y);
+      grad.addColorStop(0, 'rgba(255,250,220,0)');
+      grad.addColorStop(0.25, 'rgba(255,240,170,0.55)');
+      grad.addColorStop(0.7, 'rgba(190,238,255,0.75)');
+      grad.addColorStop(1, 'rgba(255,255,255,0.95)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(topX - cw * 0.5, -10); ctx.lineTo(topX + cw * 0.5, -10); ctx.lineTo(x + cw * 1.5, y); ctx.lineTo(x - cw * 1.5, y); ctx.closePath(); ctx.fill();
+      // 굵은 청백 번개 + 황금 번개 + 흰 심선
+      var sd = c.seed + Math.floor(t * 34) * 17;
+      A.drawLightning(ctx, topX, -24, x, y, sd, { width: cw * 1.25, glow: 1, branches: 5 });
+      A.drawLightning(ctx, topX - W * 0.07, -16, x, y, sd + 91, { width: cw * 0.55, glow: 0.9, branches: 3, color: '#ffe9a0' });
+      A.drawLightning(ctx, topX + W * 0.08, -16, x, y, sd + 173, { width: cw * 0.45, glow: 0.85, branches: 2, color: '#ffffff' });
+      // 착탄점 대폭발 오브
+      A.drawPalmOrb(ctx, x, y, 40 + 12 * Math.sin(t * 40 + i), t, 1);
+      ctx.restore();
+      if (age < 0.3) A.drawRing(ctx, x, y, lerp(H * 0.02, H * 0.16, age / 0.3), 1 - age / 0.3, 'rgba(255,240,180,' + (1 - age / 0.3).toFixed(2) + ')', 7 * (1 - age / 0.3 * 0.5));
+    }
+    // 3) 초광역 대폭발: 전체 화면 확산 섬광 + 거대 충격파 링 + 착탄점 균열 아크
+    if (t >= blastT) {
+      var bt = t - blastT;
+      var bk = clamp(bt / 0.55, 0, 1);
+      var cx = (uc.cx !== undefined ? uc.cx : 0.5) * W, cy = (uc.cy !== undefined ? uc.cy : 0.56) * H;
+      ctx.save();
+      ctx.globalAlpha = (1 - bk) * 0.85;
+      var g = ctx.createRadialGradient(cx, cy, H * 0.02, cx, cy, H * (0.25 + bk * 0.9));
+      g.addColorStop(0, 'rgba(255,255,255,0.95)');
+      g.addColorStop(0.35, 'rgba(255,236,160,0.7)');
+      g.addColorStop(0.7, 'rgba(120,205,255,0.35)');
+      g.addColorStop(1, 'rgba(40,110,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, H * (0.25 + bk * 0.9), 0, TAU()); ctx.fill();
+      ctx.restore();
+      var r1 = lerp(H * 0.05, H * 0.95, Math.pow(bk, 0.55));
+      A.drawRing(ctx, cx, cy, r1, (1 - bk) * 1.2, 'rgba(255,244,190,' + (1 - bk).toFixed(2) + ')', 14 * (1 - bk * 0.6));
+      A.drawRing(ctx, cx, cy, r1 * 0.78, 1 - bk, 'rgba(170,235,255,' + ((1 - bk) * 0.9).toFixed(2) + ')', 8 * (1 - bk * 0.5));
+      // 화면을 가로지르는 잔류 번개 아크
+      if (bt < 0.5) {
+        var arcs = 4;
+        for (var b = 0; b < arcs; b++) {
+          var ang = b * (TAU() / arcs) + 0.5 + bt * 0.6;
+          var len = H * (0.34 + 0.18 * (b % 2));
+          A.drawLightning(ctx, cx, cy, cx + Math.cos(ang) * len, cy + Math.sin(ang) * len * 0.7, uc.seed + b * 41 + Math.floor(t * 30), { width: 3.2, glow: 0.85, branches: 2, color: '#fff2b8' });
+        }
+      }
+    }
+    // 4) 발동 배너 「천둥 심판」
+    if (t < 1.15) {
+      var ba = t < 0.7 ? 1 : (1 - (t - 0.7) / 0.45);
+      ctx.save();
+      ctx.globalAlpha = clamp(ba, 0, 1);
+      var fs = Math.round(clamp(W * 0.115, 34, 60) * (1 + Math.max(0, 0.25 - t) * 1.1));
+      ctx.font = '800 ' + fs + 'px Jua, Pretendard, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var ty = H * 0.36;
+      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(8,12,24,0.9)';
+      ctx.strokeText('💥 천둥 심판', W / 2, ty);
+      ctx.fillStyle = '#fff3bf';
+      ctx.fillText('💥 천둥 심판', W / 2, ty);
+      ctx.font = '800 ' + Math.round(fs * 0.32) + 'px Jua, Pretendard, sans-serif';
+      ctx.strokeText('THUNDER JUDGMENT!', W / 2, ty + fs * 0.72);
+      ctx.fillStyle = '#bfeeff';
+      ctx.fillText('THUNDER JUDGMENT!', W / 2, ty + fs * 0.72);
+      ctx.restore();
+    }
+  }
+
   /* ── 메인 렌더 ──────────────────────────────────────────── */
   function render(ctx, G, W, H, dpr) {
     if (!ctx) return;
@@ -405,6 +507,9 @@
       drawHandLayer(ctx, G, W, H);
       drawFlightClouds(ctx, G, W, H);
     }
+
+    // 궁극기 「천둥 심판」: 암전 · 거대 번개 기둥 · 초광역 폭발 (씬 위에 그린다)
+    drawUltimateLayer(ctx, G, W, H);
 
     // 오버레이
     if (G.flash > 0.01) {

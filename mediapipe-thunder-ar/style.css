@@ -61,6 +61,10 @@ button { font-family: inherit; cursor: pointer; }
 .vbar i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 99px; transition: width .12s linear; }
 .vbar.hp i { background: linear-gradient(90deg, #ff5a4f, #ff9a6a); }
 .vbar.alt i { background: linear-gradient(90deg, #3fa6ff, #a8ecff); }
+.vbar.ult i { background: linear-gradient(90deg, #ff9d2e, #ffe27a 60%, #fff6c8); }
+.vbar.ult.full { border-color: #ffe27a; box-shadow: 0 0 12px rgba(255, 220, 110, .8); }
+.vbar.ult.full i { animation: ultFillPulse .55s ease-in-out infinite alternate; }
+@keyframes ultFillPulse { from { filter: brightness(1); } to { filter: brightness(1.45); } }
 .vbar span {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
@@ -68,7 +72,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 #chips {
-  position: absolute; top: calc(112px + env(safe-area-inset-top, 0px)); left: 10px;
+  position: absolute; top: calc(132px + env(safe-area-inset-top, 0px)); left: 10px;
   max-width: 235px; display: flex; flex-wrap: wrap; gap: 5px; pointer-events: none;
 }
 .chip {
@@ -79,7 +83,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 #stateBadge {
-  position: absolute; left: 50%; bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+  position: absolute; left: 50%; bottom: calc(212px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   max-width: 94vw; padding: 7px 14px; border-radius: 99px;
   background: rgba(8, 18, 28, .88); border: 1px solid rgba(130, 220, 255, .8);
@@ -102,6 +106,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast.warn { border-color: rgba(255, 200, 110, .75); color: #ffe7b8; }
+#toast.ult { border-color: rgba(255, 226, 130, .95); color: #fff4c6; box-shadow: 0 10px 30px rgba(255, 190, 70, .4); }
 
 /* ═══════════ 6개 큰 제스처 버튼 (3×2 그리드) ═══════════ */
 #gestBar {
@@ -132,6 +137,36 @@ button { font-family: inherit; cursor: pointer; }
   border-color: #ffe27a;
   box-shadow: 0 0 0 2px rgba(255, 220, 110, .35), 0 0 18px rgba(255, 210, 100, .45);
 }
+
+/* ═══════════ 💥 궁극기 「천둥 심판」 전용 버튼 ═══════════ */
+#btnUlt {
+  position: absolute; left: 0; right: 0; margin: 0 auto;
+  bottom: calc(146px + env(safe-area-inset-bottom, 0px));
+  width: min(230px, 72vw); min-height: 52px; padding: 4px 10px;
+  border-radius: 18px; border: 1px solid rgba(150, 200, 235, .28);
+  background: linear-gradient(180deg, rgba(26, 34, 48, .92), rgba(10, 14, 24, .94));
+  color: #93a9ba; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 7px;
+  font-family: Jua, Pretendard, sans-serif;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .1);
+  opacity: .86; touch-action: none;
+}
+#btnUlt i { font-style: normal; font-size: 19px; line-height: 1; pointer-events: none; }
+#btnUlt span { font-size: 14.5px; line-height: 1.05; white-space: nowrap; pointer-events: none; }
+#btnUlt em { font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: .3px; opacity: .9; pointer-events: none; font-family: Pretendard, -apple-system, sans-serif; }
+#btnUlt .keycap { top: 3px; right: 7px; }
+#btnUlt.ready {
+  opacity: 1; color: #2a1a02; border-color: #fff2b0;
+  background: linear-gradient(180deg, #fff3b0, #ffc94a 55%, #ff9a2e);
+  box-shadow: 0 0 0 2px rgba(255, 232, 150, .55), 0 0 26px rgba(255, 204, 90, .9), inset 0 2px 0 rgba(255, 255, 255, .6);
+  animation: ultPulse .72s ease-in-out infinite alternate;
+}
+#btnUlt.ready i { font-size: 22px; }
+@keyframes ultPulse {
+  from { box-shadow: 0 0 0 2px rgba(255, 232, 150, .45), 0 0 16px rgba(255, 204, 90, .7), inset 0 2px 0 rgba(255, 255, 255, .55); filter: brightness(1); }
+  to { box-shadow: 0 0 0 4px rgba(255, 244, 190, .8), 0 0 34px rgba(255, 214, 110, 1), inset 0 2px 0 rgba(255, 255, 255, .7); filter: brightness(1.14); }
+}
+#btnUlt:active, #btnUlt.pressed { transform: translateY(2px) scale(.96); }
+#btnUlt.casting { opacity: 1; color: #d9f6ff; border-color: #9fe8ff; background: linear-gradient(180deg, #2d7fb0, #123c56); }
 
 /* ═══════════ 화면(시작/게임오버) ═══════════ */
 .screen {
@@ -221,7 +256,7 @@ button { font-family: inherit; cursor: pointer; }
   .feat li { font-size: 13.5px; }
   #vitals { width: 210px; top: calc(62px + env(safe-area-inset-top, 0px)); }
   .vbar { height: 24px; } .vbar span { font-size: 12.5px; }
-  #chips { max-width: 320px; top: calc(124px + env(safe-area-inset-top, 0px)); }
+  #chips { max-width: 320px; top: calc(150px + env(safe-area-inset-top, 0px)); }
   .chip { font-size: 13px; }
   #gestBar {
     left: 50%; right: auto; transform: translateX(-50%); width: min(760px, calc(100vw - 40px));
@@ -229,7 +264,9 @@ button { font-family: inherit; cursor: pointer; }
   }
   .gbtn { height: 76px; border-radius: 22px; flex-direction: column; gap: 2px; }
   .gbtn i { font-size: 28px; } .gbtn span { font-size: 13.5px; }
-  #stateBadge { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); font-size: 15px; }
+  #stateBadge { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); font-size: 15px; }
+  #btnUlt { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); min-height: 58px; width: 280px; }
+  #btnUlt span { font-size: 17px; } #btnUlt i { font-size: 22px; } #btnUlt em { font-size: 12px; }
   #scoreVal { font-size: 30px; }
   .brandPill { font-size: 16px; }
 }
@@ -240,5 +277,6 @@ button { font-family: inherit; cursor: pointer; }
   .feat { margin-bottom: 8px; gap: 3px; }
   .feat li { padding: 4px 8px; font-size: 11px; }
   .gbtn { height: 56px; }
-  #stateBadge { bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
+  #stateBadge { bottom: calc(200px + env(safe-area-inset-bottom, 0px)); }
+  #btnUlt { bottom: calc(136px + env(safe-area-inset-bottom, 0px)); min-height: 46px; }
 }

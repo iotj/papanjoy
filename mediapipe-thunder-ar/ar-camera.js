@@ -80,7 +80,7 @@
       '#arSkelBtn{min-height:38px;padding:0 12px;border-radius:99px;border:1px solid rgba(127,232,255,.45);background:rgba(8,18,28,.8);color:#bff2ff;font-weight:700;font-size:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}' +
       '#arSkelBtn.is-off{opacity:.55;}' +
       '#arStatus{max-width:160px;padding:4px 9px;border-radius:12px;background:rgba(8,18,28,.78);border:1px solid rgba(150,220,255,.25);color:#c4d8e6;font-size:10px;line-height:1.35;text-align:right;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}' +
-      '#arGesture{position:fixed;left:50%;bottom:calc(206px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:45;padding:7px 16px;border-radius:99px;background:rgba(8,18,28,.86);border:1px solid rgba(130,220,255,.8);color:#d9f4ff;font-weight:800;font-size:15px;opacity:0;transition:opacity .22s;pointer-events:none;white-space:nowrap;font-family:Jua,Pretendard,sans-serif;}' +
+      '#arGesture{position:fixed;left:50%;bottom:calc(252px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:45;padding:7px 16px;border-radius:99px;background:rgba(8,18,28,.86);border:1px solid rgba(130,220,255,.8);color:#d9f4ff;font-weight:800;font-size:15px;opacity:0;transition:opacity .22s;pointer-events:none;white-space:nowrap;font-family:Jua,Pretendard,sans-serif;}' +
       '#arGesture.show{opacity:1;}' +
       // 시작 화면 안 카메라 바로 시작 버튼
       '#btnStartAR{margin-top:8px;width:100%;min-height:50px;border-radius:18px;font-family:Jua,Pretendard,sans-serif;font-size:17px;color:#eaf7ff;background:linear-gradient(180deg,#2f8fb0,#1b5a7a 60%,#133f57);border:1px solid rgba(150,220,255,.6);box-shadow:0 6px 20px rgba(60,160,220,.34),inset 0 2px 0 rgba(255,255,255,.25);}' +
@@ -311,7 +311,7 @@
   function setHandsReadyStatus() {
     if (!S.camOn) return;
     var tag = S.delegate === 'CPU' ? ' (CPU 모드)' : '';
-    setStatus('✋ 손을 카메라에 보여주세요' + tag + ' — 🤏레고손 · ✊잡기 · 👉번개 · 💨던지기 · 🚀점프 · ⚡내려찍기');
+    setStatus('✋ 손을 카메라에 보여주세요' + tag + ' — 🤏레고손 · ✊잡기 · 👉번개 · 💨던지기 · 🚀점프 · ⚡내려찍기 · 게이지 100%면 💥천둥 심판!');
   }
 
   function createLandmarker(vision, fileset, delegate) {
@@ -386,7 +386,8 @@
   // 제스처 라벨 (열린 손바닥 open 은 대기 자세 — 라벨 없음)
   var GESTURE_LABEL = {
     lego_hand: '🤏 레고손! 썬더 해머 소환!', grab: '✊ 잡기!',
-    thrust: '👉 번개 빔!', throw: '💨 던지기!', jump_fly: '🚀 점프 비행!', slam: '⚡ 내려찍기!'
+    thrust: '👉 번개 빔!', throw: '💨 던지기!', jump_fly: '🚀 점프 비행!', slam: '⚡ 내려찍기!',
+    ult: '💥 천둥 심판!!'
   };
 
   /* ------------------------------ 손 뼈대 그리기 ------------------------------ */
