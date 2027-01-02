@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070d14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="손 제스처로 썬더 해머를 불러 잡고, 번개를 쏘고, 던지고, 하늘로 날아 내려찍어 충격파를 터뜨리는 핸드 제스처 AR 액션 게임">
+<title>미디어파이프 썬더 해머 AR (웹 AR)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<canvas id="view" aria-label="미디어파이프 썬더 해머 AR 전장"></canvas>
+
+<!-- ═══════════ HUD ═══════════ -->
+<div id="hud" class="hidden" aria-hidden="true">
+  <div id="topBar">
+    <div class="brandPill" aria-label="게임 이름"><i>⚡</i><span>썬더 해머 AR</span></div>
+    <div id="scoreBox"><b id="scoreVal">0</b><small id="scoreLbl">점수</small></div>
+    <div id="topBtns">
+      <button id="btnSound" class="iconBtn" type="button" aria-label="소리 켜기·끄기">🔊</button>
+      <button id="btnHelp" class="iconBtn" type="button" aria-label="조작법">❓</button>
+    </div>
+  </div>
+
+  <div id="vitals" aria-label="체력·고도">
+    <div class="vbar hp"><i id="hpFill"></i><span id="hpTxt">❤️ 100</span></div>
+    <div class="vbar alt"><i id="altFill"></i><span id="altTxt">🚀 고도 0%</span></div>
+  </div>
+
+  <div id="chips">
+    <span class="chip" id="chipWave">🌊 웨이브 1</span>
+    <span class="chip" id="chipKills">💥 0 격파</span>
+    <span class="chip" id="chipCombo">🔥 콤보 0</span>
+    <span class="chip" id="chipBest">🏆 0</span>
+  </div>
+
+  <div id="stateBadge" role="status" data-phase="lego" aria-live="polite">
+    <span id="badgeText">🤏 레고손 → ✊ 잡기 → 👉 번개</span>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <nav id="gestBar" aria-label="제스처 조작">
+    <button class="gbtn" id="btnLego" type="button" data-act="lego_hand" aria-label="레고손: 썬더 해머 소환">
+      <i>🤏</i><span>레고손 소환</span><b class="keycap">Q</b>
+    </button>
+    <button class="gbtn" id="btnGrab" type="button" data-act="grab" aria-label="잡기: 날아오는 해머를 손에서 멈춰 장착">
+      <i>✊</i><span>잡기</span><b class="keycap">W</b>
+    </button>
+    <button class="gbtn" id="btnThrust" type="button" data-act="thrust" aria-label="앞으로 내밀기: 번개 빔 발사">
+      <i>👉</i><span>앞으로 번개</span><b class="keycap">E</b>
+    </button>
+    <button class="gbtn" id="btnThrow" type="button" data-act="throw" aria-label="던지기: 해머를 던져 공격">
+      <i>💨</i><span>던지기</span><b class="keycap">R</b>
+    </button>
+    <button class="gbtn" id="btnJump" type="button" data-act="jump_fly" aria-label="점프 비행: 하늘로 날아오르기">
+      <i>🚀</i><span>점프 비행</span><b class="keycap">J</b>
+    </button>
+    <button class="gbtn" id="btnSlam" type="button" data-act="slam" aria-label="내려찍기 충격파: 공중에서 내리찍어 폭발">
+      <i>⚡</i><span>내려찍기</span><b class="keycap">S</b>
+    </button>
+  </nav>
+</div>
+
+<!-- ═══════════ 시작 화면 ═══════════ -->
+<section id="startScreen" class="screen">
+  <div class="startCard">
+    <p class="kicker">📷 실시간 손 인식 · 🤏 레고손으로 썬더 해머 소환!</p>
+    <h1 class="title"><span>썬더 해머</span> AR</h1>
+    <p class="sub">손 제스처로 썬더 해머를 부르고, 잡고, 번개를 쏘고,<br>하늘로 날아올라 내려찍어 충격파를 터뜨려라!</p>
+
+    <ul class="feat">
+      <li><i>🤏</i><span><b>레고손</b> 썬더 해머가 번개 꼬리를 달고 손으로 날아옴</span></li>
+      <li><i>✊</i><span><b>잡기</b> 날아오는 해머를 손에서 멈춰 장착</span></li>
+      <li><i>👉</i><span><b>앞으로 내밀기</b> 내민 방향으로 굵은 번개 빔 발사</span></li>
+      <li><i>💨</i><span><b>던지기</b> 회전하며 날아가 타격 후 땅에 꽂힘</span></li>
+      <li><i>🚀</i><span><b>점프 비행</b> 하늘로 날아올라 번개 오라 공중 부양</span></li>
+      <li><i>⚡</i><span><b>내려찍기</b> 거대 원형 푸른 충격파 폭발!</span></li>
+    </ul>
+
+    <button id="btnStart" class="startBtn" type="button"><i>⚡</i> 게임 시작</button>
+    <button id="btnHelp2" class="linkBtn" type="button">조작법 보기</button>
+    <div id="bestLine" class="bestLine">최고 점수 0 · 최고 웨이브 0 · 최고 콤보 0</div>
+  </div>
+</section>
+
+<!-- ═══════════ 게임 오버 ═══════════ -->
+<section id="overScreen" class="screen hidden" hidden>
+  <div class="overCard">
+    <p class="kicker">⚡ 썬더 해머 AR</p>
+    <h2 id="overTitle">쓰러졌다!</h2>
+    <p class="sub" id="overSub"></p>
+    <div class="overStats" id="overStats"></div>
+    <div id="overBest" class="bestLine"></div>
+    <button id="btnRetry" class="startBtn" type="button">🔄 다시 도전!</button>
+    <button id="btnShare" class="shareBtn" type="button">📋 공유 문구 복사</button>
+    <button id="btnTitle" class="linkBtn" type="button">처음 화면으로</button>
+  </div>
+</section>
+
+<!-- ═══════════ 조작법 ═══════════ -->
+<div id="helpBackdrop" class="sheetBackdrop hidden" hidden></div>
+<section id="helpSheet" class="sheet hidden" hidden aria-label="조작법">
+  <div class="sheetHead"><h3>조작법 · 제스처 6종</h3><button id="btnHelpClose" class="iconBtn" type="button" aria-label="닫기">✕</button></div>
+  <div class="sheetBody">
+    <h4>✋ 카메라 AR 모드 (웹 AR 빌드)</h4>
+    <ul>
+      <li><b>📷 AR 카메라로 바로 시작</b> → 실제 카메라 영상 위에 손 21개 관절 뼈대가 그려지고, 손 모양으로 기술이 나가요.</li>
+      <li><b>🤏 레고손</b> (엄지와 검지를 C자로 반쯤 오므린 손) → 썬더 해머가 번개 꼬리를 달고 손으로 날아와요.</li>
+      <li><b>✊ 주먹</b> → 날아오는 해머를 손에서 멈춰 장착! (공중에서 주먹을 아래로 내리치면 충격파)</li>
+      <li><b>👉 검지로 앞을 가리키기</b> 또는 <b>손을 카메라 쪽으로 확 밀기</b> → 내민 방향으로 번개 빔!</li>
+      <li><b>💨 손을 빠르게 휘두른 뒤 펴기</b> → 그 방향으로 해머를 던져요.</li>
+      <li><b>🚀 손을 화면 위로 확 올리기</b> → 하늘로 날아올라요. 공중에서 손을 아래로 내리치면 <b>⚡ 내려찍기 충격파</b>!</li>
+    </ul>
+    <h4>🎮 오프라인(미니앱) · 터치/키보드</h4>
+    <ul>
+      <li>화면을 끌면 가상 손이 따라와요. 아래 큰 제스처 버튼 6개를 누르세요.</li>
+      <li><b>Q</b> 레고손 소환 · <b>W</b> 잡기 · <b>E</b> 앞으로 번개 · <b>R</b> 던지기 · <b>J</b> 점프 비행 · <b>S</b> 내려찍기</li>
+    </ul>
+    <p class="sheetNote">망치가 가만히 있을 때(손에 들고 정지·땅에 꽂힘·공중 정지)는 악당과 겹쳐도 데미지가 0이에요. 소환 비행·던져 날아가는 중·번개 빔·내려찍기 충격파일 때만 악당 피가 닳아요!<br>카메라·손 인식은 웹 AR 빌드(HTTPS)에서만 동작해요. 미니앱(오프라인)에서는 가상 손으로 똑같이 플레이할 수 있어요.</p>
+  </div>
+</section>
+
+<script src="js/audio.js"></script>
+<script src="js/art.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="ar-camera.js"></script>
+</body>
+</html>
