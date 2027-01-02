@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7e9fb">
-<meta name="description" content="PapanJoy — family-made web games. Free to play in your browser, no login, no download.">
+<meta name="description" content="PapanJoy — five family-made web games. Free to play in your browser, no login, no download.">
 <title>PapanJoy — Family-made web games</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23ffd3e8'/%3E%3Cpath d='M32 47s-15-8.6-15-19.2C17 22 21.4 18 26.3 18c2.5 0 4.6 1.2 5.7 3 1.1-1.8 3.2-3 5.7-3C42.6 18 47 22 47 27.8 47 38.4 32 47 32 47z' fill='%23f477b0'/%3E%3C/svg%3E">
 <style>
@@ -127,6 +127,7 @@
     font-weight:800;
     font-size:16px;
     color:#fff;
+    text-decoration:none;
     background:linear-gradient(180deg, #ffb0d0 0%, #f477b0 55%, #dc5ba3 100%);
     box-shadow:0 4px 0 #b3448a, 0 8px 18px rgba(200,80,150,.30);
     transition:transform .12s ease, box-shadow .12s ease;
@@ -135,6 +136,103 @@
     transform:translateY(2px);
     box-shadow:0 2px 0 #b3448a, 0 5px 12px rgba(200,80,150,.28);
   }
+  .cta:focus-visible{ outline:3px solid var(--pink); outline-offset:3px; }
+
+  /* ---------- More Games ---------- */
+  .more{ margin-top:clamp(30px, 7vw, 46px); }
+  .section-head{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:12px;
+    margin:0 4px 14px;
+  }
+  .section-head h2{
+    margin:0;
+    font-size:clamp(21px, 4.8vw, 25px);
+    letter-spacing:-0.01em;
+    color:var(--ink-deep);
+  }
+  .section-note{
+    font-size:13px;
+    font-weight:600;
+    color:var(--ink-soft);
+    white-space:nowrap;
+  }
+  .game-grid{
+    display:grid;
+    grid-template-columns:minmax(0, 1fr);
+    gap:18px;
+  }
+  @media (min-width: 620px){
+    .game-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  }
+  .game{
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    background:var(--card);
+    border:2px solid var(--line);
+    border-radius:24px;
+    box-shadow:0 10px 26px rgba(110,80,170,.16), 0 2px 0 rgba(255,255,255,.9) inset;
+    overflow:hidden;
+    transition:transform .18s ease, box-shadow .18s ease;
+  }
+  .game:hover, .game:focus-within{
+    transform:translateY(-3px);
+    box-shadow:0 16px 34px rgba(110,80,170,.24), 0 2px 0 rgba(255,255,255,.9) inset;
+  }
+  .banner{
+    display:block;
+    aspect-ratio:400 / 168;
+    background:#e9e2fb;
+    border-bottom:2px solid var(--line);
+  }
+  .banner svg{ display:block; width:100%; height:100%; }
+  .game-body{
+    display:flex;
+    flex-direction:column;
+    flex:1;
+    padding:clamp(14px, 3.6vw, 20px);
+  }
+  .game .row{ align-items:flex-start; }
+  .game h3{
+    margin:0;
+    font-size:clamp(17px, 4.3vw, 19px);
+    line-height:1.3;
+    letter-spacing:-0.01em;
+    color:var(--ink-deep);
+  }
+  .badge.ar{ background:#e4efff; color:#3c5a90; }
+  .game .desc{
+    margin:8px 0 14px;
+    font-size:clamp(14px, 3.4vw, 15px);
+    line-height:1.5;
+  }
+  .game-foot{
+    margin-top:auto;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px 10px;
+  }
+  .cta.sm{
+    min-height:46px;
+    padding:0 18px;
+    font-size:15px;
+  }
+  .req{
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    font-size:12.5px;
+    font-weight:600;
+    color:var(--ink-soft);
+    white-space:nowrap;
+  }
+  .req svg{ width:15px; height:15px; flex:none; }
+
   footer{
     margin-top:clamp(28px, 6vw, 44px);
     text-align:center;
@@ -143,8 +241,8 @@
   }
   footer .heart{ color:var(--pink-deep); }
   @media (prefers-reduced-motion: reduce){
-    .card, .cta{ transition:none; }
-    .card:hover, .card:focus-visible{ transform:none; }
+    .card, .cta, .game{ transition:none; }
+    .card:hover, .card:focus-visible, .game:hover, .game:focus-within{ transform:none; }
   }
 </style>
 </head>
@@ -171,6 +269,384 @@
         <span class="cta">▶&nbsp; Play Now</span>
       </div>
     </a>
+
+    <section class="more" aria-labelledby="more-games-title">
+      <div class="section-head">
+        <h2 id="more-games-title">More Games</h2>
+        <span class="section-note">4 more to play</span>
+      </div>
+      <div class="game-grid">
+
+        <!-- Typing Smash: Lightning Keyboard -->
+        <article class="game">
+          <div class="banner">
+            <svg viewBox="0 0 400 168" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="ts-sky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#171243"/>
+                  <stop offset=".58" stop-color="#35257f"/>
+                  <stop offset="1" stop-color="#5a3fc0"/>
+                </linearGradient>
+                <radialGradient id="ts-halo" cx=".72" cy=".4" r=".6">
+                  <stop offset="0" stop-color="#9ff0ff" stop-opacity=".45"/>
+                  <stop offset="1" stop-color="#9ff0ff" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="ts-meteor" cx=".36" cy=".32" r=".78">
+                  <stop offset="0" stop-color="#ffe6b8"/>
+                  <stop offset=".45" stop-color="#ff9563"/>
+                  <stop offset="1" stop-color="#b4426e"/>
+                </radialGradient>
+                <linearGradient id="ts-bolt" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#ffffff"/>
+                  <stop offset=".45" stop-color="#9beaff"/>
+                  <stop offset="1" stop-color="#5cc8ff"/>
+                </linearGradient>
+                <linearGradient id="ts-trail" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#ffd08a" stop-opacity="0"/>
+                  <stop offset="1" stop-color="#ffc27a" stop-opacity=".9"/>
+                </linearGradient>
+                <filter id="ts-blur" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="5"/>
+                </filter>
+              </defs>
+              <rect width="400" height="168" fill="url(#ts-sky)"/>
+              <rect width="400" height="168" fill="url(#ts-halo)"/>
+              <g fill="#ffffff" opacity=".7">
+                <circle cx="26" cy="20" r="1.3"/><circle cx="80" cy="34" r="1"/><circle cx="148" cy="16" r="1.2"/>
+                <circle cx="206" cy="86" r="1"/><circle cx="352" cy="26" r="1.2"/><circle cx="378" cy="58" r="1"/>
+                <circle cx="246" cy="18" r="1"/><circle cx="108" cy="122" r="1"/>
+              </g>
+
+              <!-- falling meteors carrying words -->
+              <g>
+                <path d="M130 6 L107 40" stroke="url(#ts-trail)" stroke-width="7" stroke-linecap="round"/>
+                <circle cx="96" cy="58" r="16" fill="url(#ts-meteor)"/>
+                <ellipse cx="90" cy="52" rx="5" ry="3" fill="#fff" opacity=".45"/>
+              </g>
+              <g>
+                <path d="M232 2 L213 26" stroke="url(#ts-trail)" stroke-width="5.5" stroke-linecap="round"/>
+                <circle cx="204" cy="40" r="11" fill="url(#ts-meteor)"/>
+                <ellipse cx="200" cy="36" rx="3.6" ry="2.2" fill="#fff" opacity=".45"/>
+              </g>
+              <g>
+                <path d="M178 86 L166 104" stroke="url(#ts-trail)" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="160" cy="116" r="9" fill="url(#ts-meteor)"/>
+              </g>
+              <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'Liberation Sans', sans-serif" font-weight="800" text-anchor="middle">
+                <rect x="72" y="80" width="48" height="19" rx="9.5" fill="#ffffff" opacity=".95"/>
+                <text x="96" y="93.6" font-size="11" letter-spacing="0.6" fill="#35257f">BOLT</text>
+                <rect x="176" y="57" width="56" height="18" rx="9" fill="#ffffff" opacity=".95"/>
+                <text x="204" y="69.8" font-size="10.5" letter-spacing="0.5" fill="#35257f">SMASH</text>
+                <rect x="176" y="107" width="44" height="17" rx="8.5" fill="#ffffff" opacity=".95"/>
+                <text x="198" y="118.6" font-size="10" letter-spacing="0.5" fill="#35257f">TYPE</text>
+              </g>
+
+              <!-- lightning strike -->
+              <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M322 4 L292 58 L320 62 L278 130" stroke="#7fe0ff" stroke-width="18" opacity=".45" filter="url(#ts-blur)"/>
+                <path d="M322 4 L292 58 L320 62 L278 130" stroke="url(#ts-bolt)" stroke-width="8"/>
+                <path d="M322 4 L292 58 L320 62 L278 130" stroke="#ffffff" stroke-width="2.6" opacity=".9"/>
+                <path d="M320 62 L346 100" stroke="#9beaff" stroke-width="4" opacity=".9"/>
+                <path d="M366 30 L352 54 L366 56 L348 84" stroke="#8fe6ff" stroke-width="3.2" opacity=".8"/>
+              </g>
+              <ellipse cx="278" cy="132" rx="34" ry="6" fill="#9ff0ff" opacity=".35" filter="url(#ts-blur)"/>
+
+              <!-- keyboard -->
+              <g stroke-width="1.4">
+                <rect x="26" y="145" width="38" height="17" rx="4.5" fill="#ffffff" fill-opacity=".14" stroke="#ffffff" stroke-opacity=".3"/>
+                <rect x="71" y="145" width="38" height="17" rx="4.5" fill="#ffffff" fill-opacity=".14" stroke="#ffffff" stroke-opacity=".3"/>
+                <rect x="116" y="145" width="38" height="17" rx="4.5" fill="#ffffff" fill-opacity=".14" stroke="#ffffff" stroke-opacity=".3"/>
+                <rect x="161" y="145" width="38" height="17" rx="4.5" fill="#7fe4ff" fill-opacity=".5" stroke="#ffffff" stroke-opacity=".55"/>
+                <rect x="206" y="145" width="38" height="17" rx="4.5" fill="#ffffff" fill-opacity=".14" stroke="#ffffff" stroke-opacity=".3"/>
+                <rect x="251" y="145" width="38" height="17" rx="4.5" fill="#7fe4ff" stroke="#d4f8ff"/>
+                <rect x="296" y="145" width="38" height="17" rx="4.5" fill="#ffffff" fill-opacity=".14" stroke="#ffffff" stroke-opacity=".3"/>
+                <rect x="341" y="145" width="38" height="17" rx="4.5" fill="#ffffff" fill-opacity=".14" stroke="#ffffff" stroke-opacity=".3"/>
+              </g>
+            </svg>
+          </div>
+          <div class="game-body">
+            <div class="row">
+              <h3>Typing Smash: Lightning Keyboard</h3>
+              <span class="badge">Play in browser</span>
+            </div>
+            <p class="desc">Type the words on falling meteors to smash them with lightning — Korean &amp; English, three levels, plus a 60-second speed race.</p>
+            <div class="game-foot">
+              <a class="cta sm" href="./typing-smash-game/" aria-label="Play Typing Smash: Lightning Keyboard">▶&nbsp; Play Now</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Thunder Hammer AR -->
+        <article class="game">
+          <div class="banner">
+            <svg viewBox="0 0 400 168" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="th-sky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#0c1535"/>
+                  <stop offset=".55" stop-color="#1a3872"/>
+                  <stop offset="1" stop-color="#2c66ad"/>
+                </linearGradient>
+                <radialGradient id="th-halo" cx=".5" cy=".52" r=".62">
+                  <stop offset="0" stop-color="#8fe9ff" stop-opacity=".55"/>
+                  <stop offset=".55" stop-color="#5aa9ff" stop-opacity=".16"/>
+                  <stop offset="1" stop-color="#5aa9ff" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="th-head" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#ffffff"/>
+                  <stop offset=".5" stop-color="#c6daf8"/>
+                  <stop offset="1" stop-color="#7796cd"/>
+                </linearGradient>
+                <linearGradient id="th-handle" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#d7e6ff"/>
+                  <stop offset="1" stop-color="#7a98cf"/>
+                </linearGradient>
+                <filter id="th-blur" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="6"/>
+                </filter>
+              </defs>
+              <rect width="400" height="168" fill="url(#th-sky)"/>
+              <rect width="400" height="168" fill="url(#th-halo)"/>
+              <g fill="#0a1230" opacity=".55">
+                <ellipse cx="60" cy="14" rx="86" ry="22"/>
+                <ellipse cx="180" cy="6" rx="90" ry="18"/>
+                <ellipse cx="330" cy="16" rx="100" ry="24"/>
+              </g>
+              <g fill="none" stroke="#9feaff">
+                <ellipse cx="200" cy="132" rx="168" ry="34" opacity=".18" stroke-width="2"/>
+                <ellipse cx="200" cy="132" rx="122" ry="25" opacity=".28" stroke-width="2.4"/>
+                <ellipse cx="200" cy="132" rx="78" ry="17" opacity=".42" stroke-width="3"/>
+                <ellipse cx="200" cy="132" rx="40" ry="9" opacity=".6" stroke-width="3.5"/>
+              </g>
+              <ellipse cx="200" cy="132" rx="90" ry="14" fill="#8fe9ff" opacity=".22" filter="url(#th-blur)"/>
+
+              <!-- Thunder Hammer -->
+              <g transform="rotate(-18 200 96)">
+                <rect x="193" y="92" width="14" height="72" rx="7" fill="url(#th-handle)"/>
+                <rect x="193" y="118" width="14" height="4" fill="#3a5590" opacity=".55"/>
+                <rect x="193" y="128" width="14" height="4" fill="#3a5590" opacity=".55"/>
+                <rect x="193" y="138" width="14" height="4" fill="#3a5590" opacity=".55"/>
+                <rect x="138" y="48" width="124" height="52" rx="16" fill="url(#th-head)"/>
+                <rect x="150" y="57" width="100" height="34" rx="10" fill="none" stroke="#3f5f9e" stroke-width="2" opacity=".45"/>
+                <rect x="158" y="48" width="9" height="52" fill="#5f80bd" opacity=".55"/>
+                <rect x="233" y="48" width="9" height="52" fill="#5f80bd" opacity=".55"/>
+                <path d="M206 56 L184 80 L198 80 L192 94 L218 68 L203 68 Z" fill="#3f8fff" opacity=".55" filter="url(#th-blur)"/>
+                <path d="M206 56 L184 80 L198 80 L192 94 L218 68 L203 68 Z" fill="#ffffff"/>
+                <path d="M206 56 L184 80 L198 80 L192 94 L218 68 L203 68 Z" fill="none" stroke="#63b6ff" stroke-width="1.6"/>
+              </g>
+              <g fill="none" stroke="#c9f4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M122 76 L102 66 L108 80 L88 72" opacity=".9"/>
+                <path d="M282 60 L304 48 L300 64 L320 54" opacity=".9"/>
+                <path d="M134 108 L114 114 L122 104 L104 110" opacity=".7"/>
+              </g>
+              <!-- AR viewfinder brackets -->
+              <g fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".62">
+                <path d="M16 32 V16 H32"/>
+                <path d="M384 32 V16 H368"/>
+                <path d="M16 136 V152 H32"/>
+                <path d="M384 136 V152 H368"/>
+              </g>
+            </svg>
+          </div>
+          <div class="game-body">
+            <div class="row">
+              <h3>Thunder Hammer AR</h3>
+              <span class="badge ar">Camera · AR</span>
+            </div>
+            <p class="desc">Summon, catch, and hurl the Thunder Hammer with real hand gestures. Call down lightning, take flight, and slam down a shockwave.</p>
+            <div class="game-foot">
+              <a class="cta sm" href="./mediapipe-thunder-ar/" aria-label="Play Thunder Hammer AR">▶&nbsp; Play Now</a>
+              <span class="req"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.2-1.8A1.5 1.5 0 0 1 10.75 3.5h2.5a1.5 1.5 0 0 1 1.25.7L15.8 6h1.7A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg>Requires camera</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Jurassic Jungle AR Camp -->
+        <article class="game">
+          <div class="banner">
+            <svg viewBox="0 0 400 168" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="ju-sky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#0d3a44"/>
+                  <stop offset=".5" stop-color="#1f6b57"/>
+                  <stop offset="1" stop-color="#67ae57"/>
+                </linearGradient>
+                <radialGradient id="ju-sun" cx=".5" cy=".5" r=".5">
+                  <stop offset="0" stop-color="#fff3b8"/>
+                  <stop offset=".45" stop-color="#ffd978" stop-opacity=".75"/>
+                  <stop offset="1" stop-color="#ffd978" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
+              <rect width="400" height="168" fill="url(#ju-sky)"/>
+              <circle cx="304" cy="44" r="66" fill="url(#ju-sun)"/>
+              <circle cx="304" cy="44" r="17" fill="#fff1b0" opacity=".92"/>
+
+              <!-- volcano and smoke -->
+              <ellipse cx="192" cy="16" rx="20" ry="7" fill="#e8f4ea" opacity=".22"/>
+              <ellipse cx="174" cy="26" rx="15" ry="6" fill="#e8f4ea" opacity=".28"/>
+              <ellipse cx="160" cy="36" rx="11" ry="5" fill="#e8f4ea" opacity=".32"/>
+              <path d="M96 132 L156 56 L170 68 L180 52 L230 132 Z" fill="#0e3d3a" opacity=".85"/>
+              <path d="M156 56 L170 68 L180 52 L187 64 L168 80 L146 66 Z" fill="#ffb066" opacity=".75"/>
+
+              <!-- back hills and ground -->
+              <path d="M0 118 Q70 92 150 112 T300 106 T400 114 V168 H0 Z" fill="#175c4c" opacity=".9"/>
+              <path d="M0 146 Q100 132 200 142 T400 138 V168 H0 Z" fill="#0b3229"/>
+
+              <!-- brachiosaurus silhouette -->
+              <g fill="#07211c" stroke="#07211c">
+                <path d="M220 108 Q196 110 176 92 Q196 120 220 120 Z" stroke="none"/>
+                <ellipse cx="258" cy="106" rx="42" ry="23" stroke="none"/>
+                <rect x="230" y="112" width="12" height="36" rx="5" stroke="none"/>
+                <rect x="248" y="114" width="12" height="34" rx="5" stroke="none"/>
+                <rect x="268" y="114" width="12" height="34" rx="5" stroke="none"/>
+                <rect x="286" y="112" width="12" height="36" rx="5" stroke="none"/>
+                <path d="M288 102 Q318 94 316 58" fill="none" stroke-width="16" stroke-linecap="round"/>
+                <ellipse cx="320" cy="52" rx="17" ry="11" transform="rotate(-18 320 52)" stroke="none"/>
+              </g>
+
+              <!-- foreground foliage -->
+              <path d="M0 0 H70 C60 20 38 32 14 30 C7 22 2 12 0 0 Z" fill="#0a2f27"/>
+              <path d="M58 0 C66 14 70 28 68 44 C58 32 50 16 48 0 Z" fill="#0e4033" opacity=".9"/>
+              <path d="M400 0 H340 C348 16 366 26 384 26 C392 18 397 10 400 0 Z" fill="#0a2f27"/>
+              <path d="M0 168 C8 126 44 100 92 100 C58 118 36 142 28 168 Z" fill="#08261f"/>
+              <path d="M0 168 C2 142 14 124 40 118 C28 138 22 154 22 168 Z" fill="#0c352a"/>
+              <path d="M400 168 C392 138 368 118 332 114 C356 128 376 148 386 168 Z" fill="#08261f"/>
+
+              <!-- fireflies -->
+              <g fill="#ffe98a">
+                <circle cx="120" cy="96" r="2" opacity=".9"/>
+                <circle cx="146" cy="108" r="1.4" opacity=".8"/>
+                <circle cx="96" cy="78" r="1.6" opacity=".8"/>
+                <circle cx="352" cy="90" r="1.8" opacity=".85"/>
+                <circle cx="332" cy="70" r="1.2" opacity=".75"/>
+              </g>
+              <!-- AR viewfinder brackets -->
+              <g fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".7">
+                <path d="M16 32 V16 H32"/>
+                <path d="M384 32 V16 H368"/>
+                <path d="M16 136 V152 H32"/>
+                <path d="M384 136 V152 H368"/>
+              </g>
+            </svg>
+          </div>
+          <div class="game-body">
+            <div class="row">
+              <h3>Jurassic Jungle AR Camp</h3>
+              <span class="badge ar">Camera · AR</span>
+            </div>
+            <p class="desc">Walk a living jungle through your camera, meet 12 dinosaurs, and watch your own hand traced as a moving skeleton.</p>
+            <div class="game-foot">
+              <a class="cta sm" href="./jurassic-ar-camp/" aria-label="Play Jurassic Jungle AR Camp">▶&nbsp; Play Now</a>
+              <span class="req"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.2-1.8A1.5 1.5 0 0 1 10.75 3.5h2.5a1.5 1.5 0 0 1 1.25.7L15.8 6h1.7A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg>Requires camera</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Real Hand AR Battle -->
+        <article class="game">
+          <div class="banner">
+            <svg viewBox="0 0 400 168" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="rh-sky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#221748"/>
+                  <stop offset=".42" stop-color="#6f2c72"/>
+                  <stop offset=".72" stop-color="#d9556d"/>
+                  <stop offset="1" stop-color="#ffb267"/>
+                </linearGradient>
+                <radialGradient id="rh-sun" cx=".5" cy=".5" r=".5">
+                  <stop offset="0" stop-color="#fff0c2"/>
+                  <stop offset=".4" stop-color="#ffd27a" stop-opacity=".8"/>
+                  <stop offset="1" stop-color="#ffb35c" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="rh-water" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#5a327e"/>
+                  <stop offset="1" stop-color="#2b1a55"/>
+                </linearGradient>
+                <filter id="rh-blur" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="5"/>
+                </filter>
+              </defs>
+              <rect width="400" height="168" fill="url(#rh-sky)"/>
+              <circle cx="84" cy="60" r="66" fill="url(#rh-sun)"/>
+              <circle cx="84" cy="60" r="25" fill="#ffe3a0"/>
+              <g fill="#2a1b52" opacity=".55">
+                <ellipse cx="188" cy="4" rx="60" ry="10"/>
+                <ellipse cx="322" cy="18" rx="72" ry="11"/>
+              </g>
+
+              <!-- lightning strike -->
+              <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M196 2 L170 40 L190 44 L160 96" stroke="#8ee9ff" stroke-width="16" opacity=".4" filter="url(#rh-blur)"/>
+                <path d="M196 2 L170 40 L190 44 L160 96" stroke="#c9f6ff" stroke-width="6"/>
+                <path d="M196 2 L170 40 L190 44 L160 96" stroke="#ffffff" stroke-width="2.2"/>
+                <path d="M190 44 L212 68" stroke="#a8efff" stroke-width="3" opacity=".9"/>
+              </g>
+
+              <!-- horizon and water -->
+              <path d="M0 112 Q70 100 140 108 T280 110 T400 112 V124 H0 Z" fill="#33205e"/>
+              <rect y="112" width="400" height="32" fill="url(#rh-water)"/>
+              <g fill="none" stroke="#ffcf87" stroke-width="2.4" stroke-linecap="round">
+                <path d="M60 118 H110" opacity=".55"/>
+                <path d="M68 124 H103" opacity=".45"/>
+                <path d="M75 130 H96" opacity=".35"/>
+              </g>
+              <ellipse cx="160" cy="111" rx="30" ry="7" fill="none" stroke="#9ff0ff" stroke-width="2.5" opacity=".7"/>
+              <ellipse cx="160" cy="111" rx="16" ry="3.6" fill="none" stroke="#d8fbff" stroke-width="2" opacity=".6"/>
+
+              <!-- foreground shore and pines -->
+              <path d="M0 168 V138 Q70 126 140 132 T216 130 L246 118 Q310 112 400 114 V168 Z" fill="#150f34"/>
+              <g fill="#120d2e">
+                <polygon points="64,56 42,92 86,92"/>
+                <polygon points="64,76 36,112 92,112"/>
+                <polygon points="64,96 30,132 98,132"/>
+                <rect x="60" y="128" width="8" height="14"/>
+                <polygon points="106,78 90,102 122,102"/>
+                <polygon points="106,92 86,118 126,118"/>
+                <polygon points="106,108 82,134 130,134"/>
+                <rect x="103" y="130" width="6" height="10"/>
+                <polygon points="30,96 20,118 40,118"/>
+                <polygon points="30,108 16,132 44,132"/>
+                <rect x="28" y="130" width="4" height="8"/>
+              </g>
+
+              <!-- triceratops silhouette on the sunset ridge -->
+              <g fill="#120d2e" stroke="#120d2e" stroke-linejoin="round">
+                <path d="M240 86 Q216 86 204 74 Q220 94 240 98 Z" stroke="none"/>
+                <ellipse cx="270" cy="88" rx="34" ry="17" stroke="none"/>
+                <rect x="242" y="96" width="9" height="22" rx="4" stroke="none"/>
+                <rect x="256" y="98" width="9" height="20" rx="4" stroke="none"/>
+                <rect x="276" y="98" width="9" height="20" rx="4" stroke="none"/>
+                <rect x="290" y="96" width="9" height="22" rx="4" stroke="none"/>
+                <circle cx="310" cy="84" r="17" stroke="none"/>
+                <ellipse cx="326" cy="89" rx="14" ry="11" stroke="none"/>
+                <polygon points="318,76 344,56 328,82" stroke="none"/>
+                <polygon points="306,72 316,54 316,76" stroke="none"/>
+                <polygon points="332,90 350,94 332,99" stroke="none"/>
+              </g>
+
+              <!-- AR viewfinder brackets -->
+              <g fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".65">
+                <path d="M16 32 V16 H32"/>
+                <path d="M384 32 V16 H368"/>
+                <path d="M16 136 V152 H32"/>
+                <path d="M384 136 V152 H368"/>
+              </g>
+            </svg>
+          </div>
+          <div class="game-body">
+            <div class="row">
+              <h3>Real Hand AR Battle</h3>
+              <span class="badge ar">Camera · AR</span>
+            </div>
+            <p class="desc">Raise the Thunder Hammer against armored foes, or survive Dinosaur Island by taming a Triceratops with your hands.</p>
+            <div class="game-foot">
+              <a class="cta sm" href="./real-hand-ar-battle/" aria-label="Play Real Hand AR Battle">▶&nbsp; Play Now</a>
+              <span class="req"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.2-1.8A1.5 1.5 0 0 1 10.75 3.5h2.5a1.5 1.5 0 0 1 1.25.7L15.8 6h1.7A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg>Requires camera</span>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </section>
   </main>
 
   <footer>
